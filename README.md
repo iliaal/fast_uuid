@@ -133,7 +133,7 @@ The local identifier occupies bytes 0 to 3 (big-endian); the local domain is sto
 
 - `FastUuid\Exception\InvalidArgumentException` (extends `\InvalidArgumentException`): a bad length, node, or integer.
 - `FastUuid\Exception\InvalidUuidStringException` (extends the above): an unparseable UUID string.
-- `FastUuid\Exception\UnsupportedOperationException` (extends `\LogicException`, matching `ramsey/uuid` 4.x): raised by `getDateTime()` on a non-time-based version.
+- `FastUuid\Exception\UnsupportedOperationException` (extends `\LogicException`, matching `ramsey/uuid` 4.x): raised when the UUID or the clock cannot support the operation, for example `getDateTime()` or `getTimestampMillis()` on a UUID with no RFC time-based timestamp, `getTimestampMillis()` when the milliseconds do not fit a PHP `int`, or live-clock v1, v2, v6 or v7 generation (batches included) when the system clock cannot be read or encoded or the monotonic timestamp is exhausted.
 
 All three implement `FastUuid\Exception\UuidExceptionInterface` (extends `\Throwable`), so one `catch` covers everything the extension throws.
 
