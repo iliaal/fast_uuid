@@ -133,7 +133,13 @@ The local identifier occupies bytes 0 to 3 (big-endian); the local domain is sto
 
 - `FastUuid\Exception\InvalidArgumentException` (extends `\InvalidArgumentException`): a bad length, node, or integer.
 - `FastUuid\Exception\InvalidUuidStringException` (extends the above): an unparseable UUID string.
-- `FastUuid\Exception\UnsupportedOperationException` (extends `\LogicException`, matching `ramsey/uuid` 4.x): raised when the UUID or the clock cannot support the operation, for example `getDateTime()` or `getTimestampMillis()` on a UUID with no RFC time-based timestamp, `getTimestampMillis()` when the milliseconds do not fit a PHP `int`, or live-clock v1, v2, v6 or v7 generation (batches included) when the system clock cannot be read or encoded or the monotonic timestamp is exhausted.
+- `FastUuid\Exception\UnsupportedOperationException` (extends `\LogicException`, matching `ramsey/uuid` 4.x), raised in these cases:
+  - `getDateTime()` or `getTimestampMillis()` on a UUID with no RFC time-based timestamp.
+  - `getTimestampMillis()` when the milliseconds do not fit a PHP `int`.
+  - `getDateTime()` when PHP cannot build a `DateTimeImmutable` from the UUID's timestamp.
+  - Live-clock v1, v2, v6 or v7 generation (batches included) when the system clock cannot be read or encoded, or the monotonic timestamp is exhausted.
+  - `fromDateTime()`, or `uuid7()` given a `DateTimeInterface`, when that object's `getTimestamp()` or `format("u")` call fails without throwing its own exception.
+  - In the compat layer: `FastUuid\Compat\Uuid::uuid7()`, `uuid8()` or `fromHexadecimal()` when the installed factory lacks that method, `OrderedTimeCodec::decodeBytes()` on bytes that are not a v1 UUID, and `UuidV2::getLocalDomainName()` for a domain other than person, group or org.
 
 All three implement `FastUuid\Exception\UuidExceptionInterface` (extends `\Throwable`), so one `catch` covers everything the extension throws.
 
