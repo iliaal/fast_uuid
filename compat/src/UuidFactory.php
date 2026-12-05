@@ -519,6 +519,11 @@ class UuidFactory implements UuidFactoryInterface
             );
         }
 
+        // The validated decimal seconds fit in a 64-bit integer.
+        if (\PHP_INT_SIZE >= 8) {
+            return self::packV7Milliseconds((int) $seconds, $milliseconds);
+        }
+
         $limbs = [];
         $remaining = $seconds;
         do {
