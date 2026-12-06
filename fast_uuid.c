@@ -2080,17 +2080,35 @@ static zend_always_inline void fu_gen_v8(unsigned char *b, const unsigned char *
 /* ------------------------------------------------------------------ */
 
 static zend_string *fu_to_decimal(const unsigned char *b) {
-    unsigned char t[16]; memcpy(t, b, 16);
-    char buf[40]; int pos = 40, nz;
+    uint32_t limbs[4];
+    for (int i = 0; i < 4; i++) {
+        const unsigned char *p = b + i * 4;
+        limbs[i] = ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16)
+                 | ((uint32_t)p[2] << 8) | p[3];
+    }
+
+    /* Divide one nine-digit group at a time, carrying the remainder across
+       32-bit limbs. Only the most significant group suppresses zero padding. */
+    const uint32_t radix = 1000000000;
+    char buf[40];
+    int pos = 40;
+    bool more;
     do {
-        int rem = 0; nz = 0;
-        for (int i = 0; i < 16; i++) {
-            int cur = (rem << 8) | t[i];
-            t[i] = cur / 10; rem = cur % 10;
-            if (t[i]) nz = 1;
+        uint64_t rem = 0;
+        uint32_t nz = 0;
+        for (int i = 0; i < 4; i++) {
+            uint64_t cur = (rem << 32) | limbs[i];
+            limbs[i] = (uint32_t)(cur / radix);
+            rem = cur % radix;
+            nz |= limbs[i];
         }
-        buf[--pos] = '0' + rem;
-    } while (nz);
+        more = nz != 0;
+        uint32_t digits = (uint32_t)rem;
+        for (int i = 0; i < 9 && (more || digits || i == 0); i++) {
+            buf[--pos] = '0' + digits % 10;
+            digits /= 10;
+        }
+    } while (more);
     return zend_string_init(buf + pos, 40 - pos, 0);
 }
 
