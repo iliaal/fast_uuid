@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native and compat `getInteger()` convert UUID bytes to decimal nine digits at a time. Decimal output is unchanged.
 - Faster compat UUIDv7 generation on 64-bit PHP with a custom random generator and built-in `DateTime` or `DateTimeImmutable` inputs.
 
+### Fixed
+- Compat `AbstractUuid` no longer has the public static helpers (`wrapCore()`, `mintV1()` to `mintV8()`, `mintFromDateTime()`) that the faster object creation added, so a subclass that declares a method with one of those names and a different signature loads again. Its public and protected methods match 0.10.0.
+
 ## [0.10.0] - 2026-11-20
 
 ### Added
