@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Faster UUID formatting, parsing, and validation (SSSE3 and AArch64 NEON), `uuid_v3()`/`uuid_v5()` hashing (hardware SHA-1 when the CPU has it), batch generation, and compat-layer object creation. Output is unchanged.
 - Native and compat `getInteger()` convert UUID bytes to decimal nine digits at a time. Decimal output is unchanged.
+- Native and compat `fromInteger()` load canonical decimal UUIDs nine digits at a time. Accepted inputs and UUID bytes are unchanged.
 - Faster compat UUIDv7 generation on 64-bit PHP with a custom random generator and built-in `DateTime` or `DateTimeImmutable` inputs.
 
 ## [0.10.0] - 2026-11-20

@@ -2115,12 +2115,32 @@ static zend_string *fu_to_decimal(const unsigned char *b) {
 static int fu_from_decimal(const char *s, size_t len, unsigned char out[16]) {
     if (!len) return 0;
     if ((len > 1 && s[0] == '0') || len > 39) return 0;
-    memset(out, 0, 16);
-    for (size_t i = 0; i < len; i++) {
-        if (s[i] < '0' || s[i] > '9') return 0;
-        int carry = s[i] - '0';
-        for (int j = 15; j >= 0; j--) { int cur = out[j]*10 + carry; out[j] = cur & 0xff; carry = cur >> 8; }
+    uint32_t limbs[4] = {0};
+    const uint32_t radix = 1000000000;
+    /* Consume the short leading group first, then carry across 32-bit
+       limbs once per nine decimal digits. Each multiply-add fits in 64 bits. */
+    size_t width = (len - 1) % 9 + 1;
+    for (size_t i = 0; i < len; width = 9) {
+        uint32_t carry = 0;
+        size_t end = i + width;
+        for (; i < end; i++) {
+            if (s[i] < '0' || s[i] > '9') return 0;
+            carry = carry * 10 + (uint32_t)(s[i] - '0');
+        }
+        for (int j = 3; j >= 0; j--) {
+            uint64_t cur = (uint64_t)limbs[j] * radix + carry;
+            limbs[j] = (uint32_t)cur;
+            carry = (uint32_t)(cur >> 32);
+        }
         if (carry) return 0; /* > 128 bits */
+    }
+    for (int i = 0; i < 4; i++) {
+        uint32_t limb = limbs[i];
+        unsigned char *p = out + 4 * i;
+        p[0] = (unsigned char)(limb >> 24);
+        p[1] = (unsigned char)(limb >> 16);
+        p[2] = (unsigned char)(limb >> 8);
+        p[3] = (unsigned char)limb;
     }
     return 1;
 }

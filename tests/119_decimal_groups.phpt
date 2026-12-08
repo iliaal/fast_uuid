@@ -4,6 +4,10 @@ UUID decimal conversion preserves carry boundaries and zero-padded inner groups
 fast_uuid
 --FILE--
 <?php
+require __DIR__ . '/_autoload.inc';
+
+use FastUuid\Compat\Uuid as CompatUuid;
+use FastUuid\Exception\InvalidArgumentException;
 use FastUuid\Uuid;
 
 $cases = [
@@ -36,8 +40,28 @@ $cases = [
 foreach ($cases as [$hex, $decimal]) {
     $bytes = hex2bin($hex);
     if (Uuid::fromBytes($bytes)->getInteger() !== $decimal
-        || Uuid::fromInteger($decimal)->getBytes() !== $bytes) {
+        || Uuid::fromInteger($decimal)->getBytes() !== $bytes
+        || (string) CompatUuid::fromInteger($decimal)->getHex() !== $hex) {
         throw new RuntimeException("Incorrect conversion for {$hex}");
+    }
+}
+$sample = '100000000000000000000000000000000000000';
+$invalid = ['', '00', '01', '+1', str_repeat('9', 40), '340282366920938463463374607431768211456'];
+foreach ([0, 2, 3, 11, 12, 38] as $offset) {
+    $invalid[] = substr_replace($sample, ':', $offset, 1);
+    $invalid[] = substr_replace($sample, '/', $offset, 1);
+    $invalid[] = substr_replace($sample, "\0", $offset, 1);
+}
+foreach ($invalid as $decimal) {
+    foreach ([Uuid::class, CompatUuid::class] as $class) {
+        try {
+            $class::fromInteger($decimal);
+            throw new RuntimeException("Accepted invalid decimal " . bin2hex($decimal));
+        } catch (InvalidArgumentException $e) {
+            if ($e::class !== InvalidArgumentException::class || $e->getMessage() !== 'Invalid integer') {
+                throw $e;
+            }
+        }
     }
 }
 echo "OK\n";
