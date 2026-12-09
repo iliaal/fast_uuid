@@ -2444,34 +2444,29 @@ static zend_result fu_dt_secs_micros(zend_object *dtobj, int64_t *secs, uint32_t
 }
 
 static zend_result fu_make_datetime_from_string(zval *rv, int64_t secs, uint32_t micros) {
-    zend_string *buf = strpprintf(0, "%lld.%06u", (long long)secs, micros);
-    zval callable, args[2], ret;
-    array_init(&callable);
-    add_next_index_string(&callable, "DateTimeImmutable");
-    add_next_index_string(&callable, "createFromFormat");
-    ZVAL_STRING(&args[0], "U.u");
-    ZVAL_STR(&args[1], buf); /* transfers buf ref */
-    zend_result ok = FAILURE;
-    ZVAL_UNDEF(&ret);
-    if (call_user_function(NULL, NULL, &callable, &ret, 2, args) == SUCCESS && Z_TYPE(ret) == IS_OBJECT) {
-        ZVAL_COPY_VALUE(rv, &ret);
-        ok = SUCCESS;
-    } else if (Z_TYPE(ret) != IS_UNDEF) {
-        zval_ptr_dtor(&ret);
+    /* Same steps as DateTimeImmutable::createFromFormat("U.u", ...), without
+       the userland call. */
+    char buf[32];
+    int n = snprintf(buf, sizeof(buf), "%lld.%06u", (long long)secs, (unsigned)micros);
+    zval tmp;
+    ZVAL_UNDEF(&tmp);
+    php_date_instantiate(php_date_get_immutable_ce(), &tmp);
+    if (!EG(exception) && Z_TYPE(tmp) == IS_OBJECT
+        && php_date_initialize(php_date_obj_from_obj(Z_OBJ(tmp)), buf, (size_t)n, "U.u", NULL, PHP_DATE_INIT_FORMAT)) {
+        ZVAL_COPY_VALUE(rv, &tmp);
+        return SUCCESS;
     }
-    zval_ptr_dtor(&callable);
-    zval_ptr_dtor(&args[0]);
-    zval_ptr_dtor(&args[1]);
-    if (ok != SUCCESS && !EG(exception)) {
+    if (Z_TYPE(tmp) != IS_UNDEF) zval_ptr_dtor(&tmp);
+    if (!EG(exception)) {
         zend_throw_exception(fu_ex_unsupported, "Could not build DateTimeImmutable from UUID timestamp", 0);
     }
-    return ok;
+    return FAILURE;
 }
 
 /* build a DateTimeImmutable (UTC) from whole seconds + microseconds, preserving
    sub-second. 8.4+ uses ext/date's internal constructor (PHPAPI) directly when
    the seconds fit zend_long; older versions and 32-bit overflow cases fall back
-   to DateTimeImmutable::createFromFormat("U.u"). */
+   to parsing "U.u" through php_date_initialize(), as createFromFormat does. */
 static zend_result fu_make_datetime(zval *rv, int64_t secs, uint32_t micros) {
 #if PHP_VERSION_ID >= 80400
     if (secs >= (int64_t) ZEND_LONG_MIN && secs <= (int64_t) ZEND_LONG_MAX) {

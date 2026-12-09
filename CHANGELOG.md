@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native and compat `getInteger()` convert UUID bytes to decimal nine digits at a time. Decimal output is unchanged.
 - Native and compat `fromInteger()` load canonical decimal UUIDs nine digits at a time. Importing 8,192 decimal UUID keys took about 1.0 ms instead of 3.2–3.3 ms native, and 6.2 ms instead of 8.3–8.5 ms compat. Accepted inputs and UUID bytes are unchanged.
 - Faster compat UUIDv7 generation on 64-bit PHP with a custom random generator and built-in `DateTime` or `DateTimeImmutable` inputs.
+- `getDateTime()` on PHP 8.1–8.3 builds its `DateTimeImmutable` without a userland `createFromFormat()` call: reading a v1 or v7 UUID took 378 ns instead of 540 ns (median of 31 runs, PHP 8.3, x86-64 Intel Xeon @ 2.30GHz). Returned values are unchanged.
 
 ## [0.10.0] - 2026-11-20
 
