@@ -32,8 +32,19 @@ $concat = $f['time_low']
     . $f['clock_seq_low']
     . $f['node'];
 var_dump($concat === $u->getHex());
+
+$keys = array_keys($f);
+$keys[0][0] = 'T';
+$f['time_low'] = 'changed';
+$another = Uuid::fromString('ffffffff-ffff-ffff-ffff-ffffffffffff')->getFields();
+var_dump(implode('', $another) === str_repeat('f', 32));
+var_dump($u->getFields()['time_low'] === '6ba7b810');
+var_dump(array_keys($u->getFields())[0] === 'time_low');
 ?>
 --EXPECT--
+bool(true)
+bool(true)
+bool(true)
 bool(true)
 bool(true)
 bool(true)

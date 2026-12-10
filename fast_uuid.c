@@ -2905,19 +2905,43 @@ PHP_METHOD(FastUuid_Uuid, getTimestampMillis) {
     RETURN_LONG((zend_long) millis);
 }
 
+static const struct {
+    const char *name;
+    uint8_t name_len;
+    uint8_t hex_len;
+} fu_fields[] = {
+    {"time_low",                  sizeof("time_low") - 1,                   8},
+    {"time_mid",                  sizeof("time_mid") - 1,                   4},
+    {"time_hi_and_version",       sizeof("time_hi_and_version") - 1,        4},
+    {"clock_seq_hi_and_reserved", sizeof("clock_seq_hi_and_reserved") - 1,  2},
+    {"clock_seq_low",             sizeof("clock_seq_low") - 1,              2},
+    {"node",                      sizeof("node") - 1,                      12},
+};
+#define FU_FIELDS_COUNT (sizeof(fu_fields) / sizeof(fu_fields[0]))
+static zend_string *fu_field_keys[FU_FIELDS_COUNT];
+
 PHP_METHOD(FastUuid_Uuid, getFields) {
     /* ramsey returns a FieldsInterface object; the compat layer supplies
        that shape, so the core returns a hex array. */
     ZEND_PARSE_PARAMETERS_NONE();
     fu_obj *u = fu_from_zobj(Z_OBJ_P(getThis()));
-    array_init_size(return_value, 6);
+    array_init_size(return_value, FU_FIELDS_COUNT);
     char hx[32]; fu_hex32(u->b, hx);
-    add_assoc_stringl_ex(return_value, "time_low",                  sizeof("time_low") - 1,                  hx,      8);
-    add_assoc_stringl_ex(return_value, "time_mid",                  sizeof("time_mid") - 1,                  hx + 8,  4);
-    add_assoc_stringl_ex(return_value, "time_hi_and_version",       sizeof("time_hi_and_version") - 1,       hx + 12, 4);
-    add_assoc_stringl_ex(return_value, "clock_seq_hi_and_reserved", sizeof("clock_seq_hi_and_reserved") - 1, hx + 16, 2);
-    add_assoc_stringl_ex(return_value, "clock_seq_low",             sizeof("clock_seq_low") - 1,             hx + 18, 2);
-    add_assoc_stringl_ex(return_value, "node",                      sizeof("node") - 1,                      hx + 20, 12);
+    const char *part = hx;
+    if (EXPECTED(fu_field_keys[0] != NULL)) {
+        for (size_t i = 0; i < FU_FIELDS_COUNT; i++) {
+            zval value;
+            ZVAL_STRINGL(&value, part, fu_fields[i].hex_len);
+            zend_hash_add_new(Z_ARRVAL_P(return_value), fu_field_keys[i], &value);
+            part += fu_fields[i].hex_len;
+        }
+    } else {
+        for (size_t i = 0; i < FU_FIELDS_COUNT; i++) {
+            add_assoc_stringl_ex(return_value, fu_fields[i].name, fu_fields[i].name_len,
+                part, fu_fields[i].hex_len);
+            part += fu_fields[i].hex_len;
+        }
+    }
 }
 
 static zend_never_inline void fu_equals_slow(zval *return_value, const unsigned char self_b[16], zval *o) {
@@ -3844,11 +3868,18 @@ PHP_MINIT_FUNCTION(fast_uuid) {
 
     fu_str_getcore = zend_string_init("getcore", sizeof("getcore") - 1, 1);
     zend_string_hash_val(fu_str_getcore);
+    /* dl() runs after startup; only retain engine-owned permanent keys. */
+    if (type == MODULE_PERSISTENT) {
+        for (size_t i = 0; i < FU_FIELDS_COUNT; i++) {
+            fu_field_keys[i] = zend_string_init_interned(fu_fields[i].name, fu_fields[i].name_len, true);
+        }
+    }
 
     return SUCCESS;
 }
 
 PHP_MSHUTDOWN_FUNCTION(fast_uuid) {
+    memset(fu_field_keys, 0, sizeof(fu_field_keys));
     if (fu_str_getcore) {
         zend_string_release(fu_str_getcore);
         fu_str_getcore = NULL;
