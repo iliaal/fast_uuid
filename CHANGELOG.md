@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `SHA-1 (v5)` row in `phpinfo()` names the SHA-1 implementation `uuid_v5()` uses: `SHA-NI`, `ARMv8 SHA-1`, or `software` with the reason hardware SHA-1 is not in use.
 
 ### Changed
+- Compat `TimestampFirstCombCodec::decode()`, and `UuidFactory::fromString()` under it, take the same string forms as the default `StringCodec`, including the `urn:`, `uuid:` and `urn:uuid:` prefixes and braces `ramsey/uuid` accepts. Before, only bare 8-4-4-4-12 and 32-digit text decoded.
 - Faster UUID formatting, parsing, and validation (SSSE3 and AArch64 NEON), `uuid_v3()`/`uuid_v5()` hashing (hardware SHA-1 when the CPU has it), batch generation, and compat-layer object creation. Output is unchanged.
 - Native and compat `getInteger()` convert UUID bytes to decimal nine digits at a time. Decimal output is unchanged.
 - Native and compat `fromInteger()` load canonical decimal UUIDs nine digits at a time. Importing 8,192 decimal UUID keys took about 1.0 ms instead of 3.2–3.3 ms native, and 6.2 ms instead of 8.3–8.5 ms compat. Accepted inputs and UUID bytes are unchanged.
