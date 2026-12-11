@@ -24,7 +24,7 @@ final class OrderedTimeCodec extends StringCodec
         }
         $b = WrapperClass::coreBytes($uuid);
 
-        return $b[6] . $b[7] . $b[4] . $b[5] . $b[0] . $b[1] . $b[2] . $b[3] . \substr($b, 8);
+        return \substr($b, 6, 2) . \substr($b, 4, 2) . \substr($b, 0, 4) . \substr($b, 8);
     }
 
     public function decodeBytes(string $bytes): UuidInterface
@@ -33,7 +33,7 @@ final class OrderedTimeCodec extends StringCodec
             throw new InvalidArgumentException('Expected 16 bytes');
         }
         $b = $bytes;
-        $restored = $b[4] . $b[5] . $b[6] . $b[7] . $b[2] . $b[3] . $b[0] . $b[1] . \substr($b, 8);
+        $restored = \substr($b, 4, 4) . \substr($b, 2, 2) . \substr($b, 0, 2) . \substr($b, 8);
 
         $uuid = $this->uuidFromBytes($restored);
         if ($uuid->getVersion() !== 1) {
