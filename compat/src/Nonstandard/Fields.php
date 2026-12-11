@@ -38,8 +38,7 @@ final class Fields implements FieldsInterface
 
     public function getClockSeq(): Hexadecimal
     {
-        $clockSeq = ((\ord($this->bytes[8]) & 0x3f) << 8) | \ord($this->bytes[9]);
-        return new Hexadecimal(\sprintf('%04x', $clockSeq));
+        return new Hexadecimal(\bin2hex(($this->bytes[8] & "\x3f") . $this->bytes[9]));
     }
 
     public function getTimestamp(): Hexadecimal
