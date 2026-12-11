@@ -58,10 +58,8 @@ final class Fields implements FieldsInterface
             // ramsey parity: the max UUID reports the unmasked ffff
             return new Hexadecimal('ffff');
         }
-        $hi = \ord($this->bytes[8]);
-        // variant bits masked off per RFC layout
-        $clockSeq = (($hi & 0x3f) << 8) | \ord($this->bytes[9]);
-        return new Hexadecimal(sprintf('%04x', $clockSeq));
+        // Clear the variant bits without widening the two sequence bytes.
+        return new Hexadecimal(\bin2hex(($this->bytes[8] & "\x3f") . $this->bytes[9]));
     }
 
     public function getVersion(): ?int
