@@ -13,6 +13,11 @@ final class Hexadecimal implements TypeInterface
 
     public function __construct(string|\Stringable $value)
     {
+        // Lowercase hex, which Fields and getHex() under the built-in codecs pass, is already normalized.
+        if (\is_string($value) && $value !== '' && \strspn($value, '0123456789abcdef') === \strlen($value)) {
+            $this->hex = $value;
+            return;
+        }
         $v = (string) $value;
         if (\strlen($v) >= 2 && $v[0] === '0' && ($v[1] === 'x' || $v[1] === 'X')) {
             $v = \substr($v, 2);

@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Compat `TimestampFirstCombCodec::decode()`, and `UuidFactory::fromString()` under it, take the same string forms as the default `StringCodec`, including the `urn:`, `uuid:` and `urn:uuid:` prefixes and braces `ramsey/uuid` accepts. Before, only bare 8-4-4-4-12 and 32-digit text decoded.
+- Compat `Type\Hexadecimal` skips the `0x` check and lowercasing for input that is already lowercase hex, as `getHex()` and the field getters pass. `getHex()` took 214 ns instead of 246 ns, `getFields()->getNode()` 178 ns instead of 213 ns and `getClockSeq()` 144 ns instead of 196 ns (median of 7 processes, PHP 8.3.6 with OPcache, Linux x86-64 Intel Xeon @ 2.30GHz). Output is unchanged.
 - Faster UUID formatting, parsing, and validation (SSSE3 and AArch64 NEON), `uuid_v3()`/`uuid_v5()` hashing (hardware SHA-1 when the CPU has it), batch generation, and compat-layer object creation. Output is unchanged.
 - Compat RFC and nonstandard field objects format `getClockSeq()` directly from the two sequence bytes. Importing 8,192 UUIDv1 strings and reading their clock sequences took 6.75 ms instead of 7.76 ms (PHP 8.4.28, AMD EPYC 9V74 Linux x86-64); four-digit output and the RFC max UUID exception are unchanged.
 - Native and compat `getInteger()` convert UUID bytes to decimal nine digits at a time. Decimal output is unchanged.
