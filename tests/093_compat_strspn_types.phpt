@@ -57,6 +57,18 @@ var_dump((string) new Integer('-007') === '-7');
 var_dump((string) new Integer(42) === '42');
 var_dump((string) new Integer(1.0E+3) === '1000');
 
+// Native integers already have canonical decimal spellings, including the
+// platform limits where taking abs(PHP_INT_MIN) would lose integer precision.
+$nativeIntegersAgree = true;
+foreach ([0, 42, -42, PHP_INT_MIN, PHP_INT_MAX] as $value) {
+    $integer = new Integer($value);
+    $nativeIntegersAgree = $nativeIntegersAgree
+        && (string) $integer === (string) $value
+        && $integer->isNegative() === ($value < 0)
+        && $integer->__serialize() === ['string' => (string) $value];
+}
+var_dump($nativeIntegersAgree);
+
 // 36-byte validator inputs: canonical passes, every wrapped or padded form of
 // that length is still judged after unwrapping.
 $canonical = '6ba7b810-9dad-11d1-80b4-00c04fd430c8';
@@ -83,6 +95,7 @@ var_dump(!$generic->validate(''));
 var_dump(!$generic->validate(str_repeat('a', 48)));
 ?>
 --EXPECT--
+bool(true)
 bool(true)
 bool(true)
 bool(true)

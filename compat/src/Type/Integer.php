@@ -13,6 +13,10 @@ final class Integer implements NumberInterface
 
     public function __construct(string|int|float|\Stringable $value)
     {
+        if (\is_int($value)) {
+            $this->value = (string) $value;
+            return;
+        }
         if (\is_float($value)) {
             if (!\is_finite($value) || \floor($value) !== $value) {
                 throw new InvalidArgumentException('Value must be a signed integer or a string containing only digits');

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `SHA-1 (v5)` row in `phpinfo()` names the SHA-1 implementation `uuid_v5()` uses: `SHA-NI`, `ARMv8 SHA-1`, or `software` with the reason hardware SHA-1 is not in use.
 
 ### Changed
+- Compat `Type\Integer` formats native PHP integers directly, without validating their decimal spelling. Constructing 8,192 signed integer values and reading their decimal strings took 1.28 ms instead of 2.76 ms (PHP 8.4.28, AMD EPYC 9V74 Linux x86-64). String, float and Stringable inputs are unchanged.
 - Compat `TimestampFirstCombCodec::decode()`, and `UuidFactory::fromString()` under it, take the same string forms as the default `StringCodec`, including the `urn:`, `uuid:` and `urn:uuid:` prefixes and braces `ramsey/uuid` accepts. Before, only bare 8-4-4-4-12 and 32-digit text decoded.
 - Compat `Type\Hexadecimal` skips the `0x` check and lowercasing for input that is already lowercase hex, as `getHex()` and the field getters pass. `getHex()` took 214 ns instead of 246 ns, `getFields()->getNode()` 178 ns instead of 213 ns and `getClockSeq()` 144 ns instead of 196 ns (median of 7 processes, PHP 8.3.6 with OPcache, Linux x86-64 Intel Xeon @ 2.30GHz). Output is unchanged.
 - Faster UUID formatting, parsing, and validation (SSSE3 and AArch64 NEON), `uuid_v3()`/`uuid_v5()` hashing (hardware SHA-1 when the CPU has it), batch generation, and compat-layer object creation. Output is unchanged.
