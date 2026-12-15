@@ -17,6 +17,12 @@ final class Integer implements NumberInterface
             $this->value = (string) $value;
             return;
         }
+        // A canonical decimal string, as getInteger() passes, is already normalized.
+        if (\is_string($value) && $value !== '' && ($value[0] !== '0' || $value === '0')
+            && \strspn($value, '0123456789') === \strlen($value)) {
+            $this->value = $value;
+            return;
+        }
         if (\is_float($value)) {
             if (!\is_finite($value) || \floor($value) !== $value) {
                 throw new InvalidArgumentException('Value must be a signed integer or a string containing only digits');
