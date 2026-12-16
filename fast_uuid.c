@@ -2079,6 +2079,74 @@ static zend_always_inline void fu_gen_v8(unsigned char *b, const unsigned char *
 /* big-integer helpers (cold path)                                    */
 /* ------------------------------------------------------------------ */
 
+#if defined(__x86_64__) && defined(__SIZEOF_INT128__) && !defined(_MSC_VER)
+/* x86-64 with GCC or Clang: split the value into parts below 10^19 with at
+   most two 128-bit divisions by 10^19, then print each part in nine-digit
+   groups. This replaces the serial chain of up to 20 limb divisions below,
+   which other targets keep. */
+# define FU_DEC_P19 10000000000000000000ULL
+
+static const char fu_dec2[200] =
+    "00010203040506070809101112131415161718192021222324252627282930313233343536373839"
+    "40414243444546474849505152535455565758596061626364656667686970717273747576777879"
+    "8081828384858687888990919293949596979899";
+
+static zend_always_inline void fu_dec9(char *o, uint32_t v) {
+    uint32_t a = v / 100000000U, r = v - a * 100000000U;
+    uint32_t h = r / 10000U, l = r - h * 10000U;
+    uint32_t h1 = h / 100U, h2 = h - h1 * 100U, l1 = l / 100U, l2 = l - l1 * 100U;
+    o[0] = (char)('0' + a);
+    o[1] = fu_dec2[2 * h1]; o[2] = fu_dec2[2 * h1 + 1];
+    o[3] = fu_dec2[2 * h2]; o[4] = fu_dec2[2 * h2 + 1];
+    o[5] = fu_dec2[2 * l1]; o[6] = fu_dec2[2 * l1 + 1];
+    o[7] = fu_dec2[2 * l2]; o[8] = fu_dec2[2 * l2 + 1];
+}
+
+/* v < 10^19, zero-padded to 19 digits */
+static zend_always_inline void fu_dec19(char *o, uint64_t v) {
+    uint64_t hi = v / 1000000000ULL;
+    uint32_t lo = (uint32_t)(v - hi * 1000000000ULL);
+    uint32_t top = (uint32_t)(hi / 1000000000ULL);
+    fu_dec9(o + 1, (uint32_t)(hi - (uint64_t)top * 1000000000ULL));
+    fu_dec9(o + 10, lo);
+    o[0] = (char)('0' + top);
+}
+
+static size_t fu_dec_u64(char *o, uint64_t v) {
+    char t[20];
+    int k = 20;
+    do { t[--k] = (char)('0' + v % 10); v /= 10; } while (v);
+    memcpy(o, t + k, 20 - k);
+    return (size_t)(20 - k);
+}
+
+static zend_string *fu_to_decimal(const unsigned char *b) {
+    uint64_t hi = 0, lo = 0;
+    for (int i = 0; i < 8; i++) {
+        hi = (hi << 8) | b[i];
+        lo = (lo << 8) | b[8 + i];
+    }
+    char buf[40];
+    size_t n;
+    if (!hi) {
+        n = fu_dec_u64(buf, lo);
+    } else {
+        unsigned __int128 v = ((unsigned __int128)hi << 64) | lo;
+        unsigned __int128 q = v / FU_DEC_P19;
+        uint64_t r0 = (uint64_t)(v % FU_DEC_P19);
+        if (q < FU_DEC_P19) {
+            n = fu_dec_u64(buf, (uint64_t)q);
+        } else {
+            buf[0] = (char)('0' + (uint64_t)(q / FU_DEC_P19));
+            fu_dec19(buf + 1, (uint64_t)(q % FU_DEC_P19));
+            n = 20;
+        }
+        fu_dec19(buf + n, r0);
+        n += 19;
+    }
+    return zend_string_init(buf, n, 0);
+}
+#else
 static zend_string *fu_to_decimal(const unsigned char *b) {
     uint32_t limbs[4];
     for (int i = 0; i < 4; i++) {
@@ -2111,6 +2179,7 @@ static zend_string *fu_to_decimal(const unsigned char *b) {
     } while (more);
     return zend_string_init(buf + pos, 40 - pos, 0);
 }
+#endif
 
 static int fu_from_decimal(const char *s, size_t len, unsigned char out[16]) {
     if (!len) return 0;
