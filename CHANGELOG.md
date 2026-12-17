@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `getDateTime()` on PHP 8.1–8.3 builds its `DateTimeImmutable` without a userland `createFromFormat()` call: reading a v1 or v7 UUID took 378 ns instead of 540 ns (median of 31 runs, PHP 8.3, x86-64 Intel Xeon @ 2.30GHz). Returned values are unchanged.
 - Compat `OrderedTimeCodec` copies whole UUIDv1 binary time fields instead of individual bytes. Decoding and re-encoding 8,192 ordered keys through `UuidFactory` took 6.74 ms instead of 8.05 ms on PHP 8.4, AMD EPYC 9V74 x86-64 Linux. Binary order is unchanged.
 
+### Fixed
+- Compat `AbstractUuid` no longer has the public static helpers (`wrapCore()`, `mintV1()` to `mintV8()`, `mintFromDateTime()`) that the faster object creation added, so a subclass that declares a method with one of those names and a different signature loads again. Its public and protected methods match 0.10.0.
+
 ## [0.10.0] - 2026-11-20
 
 ### Added
