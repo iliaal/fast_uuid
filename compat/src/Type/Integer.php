@@ -17,9 +17,12 @@ final class Integer implements NumberInterface
             $this->value = (string) $value;
             return;
         }
-        // A canonical decimal string, as getInteger() passes, is already normalized.
+        // A canonical decimal string, as getInteger() passes, is already normalized. The digit checks use
+        // ltrim() before PHP 8.4 for the reason Hexadecimal gives.
         if (\is_string($value) && $value !== '' && ($value[0] !== '0' || $value === '0')
-            && \strspn($value, '0123456789') === \strlen($value)) {
+            && (\PHP_VERSION_ID < 80400
+                ? \ltrim($value, '0..9') === ''
+                : \strspn($value, '0123456789') === \strlen($value))) {
             $this->value = $value;
             return;
         }
@@ -36,7 +39,9 @@ final class Integer implements NumberInterface
             $neg = $v[0] === '-';
             $v = \substr($v, 1);
         }
-        if ($v === '' || \strspn($v, '0123456789') !== \strlen($v)) {
+        if ($v === '' || (\PHP_VERSION_ID < 80400
+            ? \ltrim($v, '0..9') !== ''
+            : \strspn($v, '0123456789') !== \strlen($v))) {
             throw new InvalidArgumentException('Value must be a signed integer or a string containing only digits');
         }
         $digits = ltrim($v, '0');
