@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native `Uuid::getFields()` reuses field-name keys when the extension loads at PHP startup. Keeping 8,192 field arrays took 0.70 ms instead of 1.21 ms and used 4,919,352 instead of 7,016,504 bytes of incremental peak PHP memory (PHP 8.4.28, Linux x86-64 AMD EPYC 9V74). Output is unchanged.
 - Faster compat UUIDv7 generation on 64-bit PHP with a custom random generator and built-in `DateTime` or `DateTimeImmutable` inputs.
 - `getDateTime()` on PHP 8.1–8.3 builds its `DateTimeImmutable` without a userland `createFromFormat()` call: reading a v1 or v7 UUID took 378 ns instead of 540 ns (median of 31 runs, PHP 8.3, x86-64 Intel Xeon @ 2.30GHz). Returned values are unchanged.
+- Compat `Uuid::fromHexadecimal()` skips method lookup for built-in factory instances and subclasses. Importing and formatting 4,096 hexadecimal UUIDs took 1.39 ms instead of 1.66 ms (PHP 8.4.28, AMD EPYC 9V74 Linux x86-64). Custom factories, codecs, and UUID bytes are unchanged.
 - Compat `OrderedTimeCodec` copies whole UUIDv1 binary time fields instead of individual bytes. Decoding and re-encoding 8,192 ordered keys through `UuidFactory` took 6.74 ms instead of 8.05 ms on PHP 8.4, AMD EPYC 9V74 x86-64 Linux. Binary order is unchanged.
 
 ## [0.10.0] - 2026-11-20
