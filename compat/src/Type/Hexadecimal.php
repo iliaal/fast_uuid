@@ -14,7 +14,11 @@ final class Hexadecimal implements TypeInterface
     public function __construct(string|\Stringable $value)
     {
         // Lowercase hex, which Fields and getHex() under the built-in codecs pass, is already normalized.
-        if (\is_string($value) && $value !== '' && \strspn($value, '0123456789abcdef') === \strlen($value)) {
+        // Before PHP 8.4, strspn() compares each byte with each allowed byte in turn; ltrim() with a range
+        // mask looks each byte up in a table, which strspn() itself does from PHP 8.4 on.
+        if (\is_string($value) && $value !== '' && (\PHP_VERSION_ID < 80400
+            ? \ltrim($value, '0..9a..f') === ''
+            : \strspn($value, '0123456789abcdef') === \strlen($value))) {
             $this->hex = $value;
             return;
         }
@@ -22,7 +26,9 @@ final class Hexadecimal implements TypeInterface
         if (\strlen($v) >= 2 && $v[0] === '0' && ($v[1] === 'x' || $v[1] === 'X')) {
             $v = \substr($v, 2);
         }
-        if ($v === '' || \strspn($v, '0123456789abcdefABCDEF') !== \strlen($v)) {
+        if ($v === '' || (\PHP_VERSION_ID < 80400
+            ? \ltrim($v, '0..9a..fA..F') !== ''
+            : \strspn($v, '0123456789abcdefABCDEF') !== \strlen($v))) {
             throw new InvalidArgumentException('Value must be a hexadecimal number');
         }
         $this->hex = strtolower($v);
