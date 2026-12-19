@@ -2887,38 +2887,45 @@ PHP_METHOD(FastUuid_Uuid, getInteger) {
     RETURN_STR(fu_to_decimal(u->b)); /* numeric string (ramsey wraps in IntegerObject) */
 }
 
+/* Decode only the timestamp bits. Both callers check the variant and version. */
+static zend_always_inline uint64_t fu_gregorian_ticks(const unsigned char *b, int ver) {
+    if (ver == 6) {
+        return ((uint64_t)b[0]<<52)|((uint64_t)b[1]<<44)|((uint64_t)b[2]<<36)
+             |((uint64_t)b[3]<<28)|((uint64_t)b[4]<<20)|((uint64_t)b[5]<<12)
+             |((uint64_t)(b[6]&0x0f)<<8)|b[7];
+    }
+    /* v2 replaces time_low with a local ID. */
+    uint64_t th = ((uint64_t)(b[6]&0x0f)<<8)|b[7];
+    uint64_t tm = ((uint64_t)b[4]<<8)|b[5];
+    uint64_t tl = (ver == 2) ? 0
+        : ((uint64_t)b[0]<<24)|((uint64_t)b[1]<<16)|((uint64_t)b[2]<<8)|b[3];
+    return (th<<48)|(tm<<32)|tl;
+}
+
+static zend_always_inline uint64_t fu_v7_millis(const unsigned char *b) {
+    return ((uint64_t)b[0]<<40)|((uint64_t)b[1]<<32)|((uint64_t)b[2]<<24)
+         |((uint64_t)b[3]<<16)|((uint64_t)b[4]<<8)|b[5];
+}
+
 /* Decode the embedded timestamp of a time-based UUID into unix seconds +
    microseconds. Returns 1 for v1/v2/v6/v7, 0 for versions with no timestamp. */
-static int fu_decode_time(const unsigned char *b, int64_t *secs, uint32_t *micros, bool round_us) {
+static int fu_decode_time(const unsigned char *b, int64_t *secs, uint32_t *micros) {
     if ((b[8] & 0xC0) != 0x80) return 0;
     int ver = (b[6] >> 4) & 0x0f;
     if (ver == 1 || ver == 2 || ver == 6) {
-        uint64_t t60;
-        if (ver == 6) {
-            t60 = ((uint64_t)b[0]<<52)|((uint64_t)b[1]<<44)|((uint64_t)b[2]<<36)
-                 |((uint64_t)b[3]<<28)|((uint64_t)b[4]<<20)|((uint64_t)b[5]<<12)
-                 |((uint64_t)(b[6]&0x0f)<<8)|b[7];
-        } else {
-            /* v1 full 60-bit; v2 zeros time_low (holds local id, coarse ~429s resolution). */
-            uint64_t th = ((uint64_t)(b[6]&0x0f)<<8)|b[7];
-            uint64_t tm = ((uint64_t)b[4]<<8)|b[5];
-            uint64_t tl = (ver == 2) ? 0
-                : ((uint64_t)b[0]<<24)|((uint64_t)b[1]<<16)|((uint64_t)b[2]<<8)|b[3];
-            t60 = (th<<48)|(tm<<32)|tl;
-        }
+        uint64_t t60 = fu_gregorian_ticks(b, ver);
         /* The epoch offset is an exact number of seconds, so the remainder is unchanged. */
         int64_t s = (int64_t)(t60 / 10000000ULL) - (int64_t)(FU_GREG_UNIX_EPOCH / 10000000ULL);
         uint64_t frac = t60 % 10000000ULL;
         /* getDateTime rounds 100 ns ticks to the nearest microsecond, halves up, as ramsey/uuid 4.10
            does; getTimestampMillis keeps floor milliseconds. */
-        uint32_t us = (uint32_t)((frac + (round_us ? 5ULL : 0ULL)) / 10ULL);
+        uint32_t us = (uint32_t)((frac + 5ULL) / 10ULL);
         if (us == 1000000U) { s++; us = 0; }
         *secs = s; *micros = us;
         return 1;
     }
     if (ver == 7) {
-        uint64_t ms = ((uint64_t)b[0]<<40)|((uint64_t)b[1]<<32)|((uint64_t)b[2]<<24)
-                     |((uint64_t)b[3]<<16)|((uint64_t)b[4]<<8)|b[5];
+        uint64_t ms = fu_v7_millis(b);
         *secs   = (int64_t)(ms / 1000ULL);
         *micros = (uint32_t)((ms % 1000ULL) * 1000ULL);
         return 1;
@@ -2930,7 +2937,7 @@ PHP_METHOD(FastUuid_Uuid, getDateTime) {
     ZEND_PARSE_PARAMETERS_NONE();
     fu_obj *u = fu_from_zobj(Z_OBJ_P(getThis()));
     int64_t secs; uint32_t micros;
-    if (!fu_decode_time(u->b, &secs, &micros, true)) {
+    if (!fu_decode_time(u->b, &secs, &micros)) {
         zend_throw_exception(fu_ex_unsupported, "UUID has no embedded timestamp", 0);
         RETURN_THROWS();
     }
@@ -2947,21 +2954,9 @@ PHP_METHOD(FastUuid_Uuid, getTimestampMillis) {
     int ver = (b[6] >> 4) & 0x0f;
     int64_t millis;
     if (ver == 7) {
-        millis = (int64_t)(((uint64_t)b[0] << 40) | ((uint64_t)b[1] << 32) | ((uint64_t)b[2] << 24)
-                         | ((uint64_t)b[3] << 16) | ((uint64_t)b[4] << 8)  | b[5]);
+        millis = (int64_t)fu_v7_millis(b);
     } else if (ver == 1 || ver == 2 || ver == 6) {
-        uint64_t t60;
-        if (ver == 6) {
-            t60 = ((uint64_t)b[0] << 52) | ((uint64_t)b[1] << 44) | ((uint64_t)b[2] << 36)
-                | ((uint64_t)b[3] << 28) | ((uint64_t)b[4] << 20) | ((uint64_t)b[5] << 12)
-                | ((uint64_t)(b[6] & 0x0f) << 8) | b[7];
-        } else {
-            uint64_t th = ((uint64_t)(b[6] & 0x0f) << 8) | b[7];
-            uint64_t tm = ((uint64_t)b[4] << 8) | b[5];
-            uint64_t tl = (ver == 2) ? 0
-                : ((uint64_t)b[0] << 24) | ((uint64_t)b[1] << 16) | ((uint64_t)b[2] << 8) | b[3];
-            t60 = (th << 48) | (tm << 32) | tl;
-        }
+        uint64_t t60 = fu_gregorian_ticks(b, ver);
         millis = (int64_t)(t60 / 10000ULL) - (int64_t)(FU_GREG_UNIX_EPOCH / 10000ULL);
     } else {
         zend_throw_exception(fu_ex_unsupported, "UUID has no embedded timestamp", 0);

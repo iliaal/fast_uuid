@@ -1,5 +1,5 @@
 --TEST--
-Gregorian UUID timestamps at boundaries: getDateTime() rounds to the microsecond, getTimestampMillis() floors
+Embedded UUID timestamps at boundaries: getDateTime() rounds to the microsecond, getTimestampMillis() floors
 --EXTENSIONS--
 fast_uuid
 --SKIPIF--
@@ -69,6 +69,10 @@ foreach ([
         ['00000000-ffff-2fff-8000-010203040506', 'ffffffff-ffff-2fff-8000-010203040506'],
         [103072857231, '187968', 103072857231187],
     ],
+    [
+        ['01020304-0506-7000-8000-010203040506', '01020304-0506-7fff-bfff-ffffffffffff'],
+        [1108152157, '446000', 1108152157446],
+    ],
 ] as [$strings, $expected]) {
     foreach ($strings as $string) {
         $uuid = Uuid::fromString($string);
@@ -78,6 +82,8 @@ foreach ([
 }
 ?>
 --EXPECT--
+bool(true)
+bool(true)
 bool(true)
 bool(true)
 bool(true)
