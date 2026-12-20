@@ -2115,7 +2115,19 @@ static zend_always_inline void fu_dec19(char *o, uint64_t v) {
 static size_t fu_dec_u64(char *o, uint64_t v) {
     char t[20];
     int k = 20;
-    do { t[--k] = (char)('0' + v % 10); v /= 10; } while (v);
+    while (v >= 100) {
+        uint64_t q = v / 100;
+        unsigned pair = (unsigned)(v - q * 100);
+        k -= 2;
+        memcpy(t + k, fu_dec2 + 2 * pair, 2);
+        v = q;
+    }
+    if (v >= 10) {
+        k -= 2;
+        memcpy(t + k, fu_dec2 + 2 * (unsigned)v, 2);
+    } else {
+        t[--k] = (char)('0' + v);
+    }
     memcpy(o, t + k, 20 - k);
     return (size_t)(20 - k);
 }
