@@ -138,7 +138,6 @@ The local identifier occupies bytes 0 to 3 (big-endian); the local domain is sto
   - `getTimestampMillis()` when the milliseconds do not fit a PHP `int`.
   - `getDateTime()` when PHP cannot build a `DateTimeImmutable` from the UUID's timestamp.
   - Live-clock v1, v2, v6 or v7 generation (batches included) when the system clock cannot be read or encoded, or the monotonic timestamp is exhausted.
-  - `fromDateTime()`, or `uuid7()` given a `DateTimeInterface`, when that object's `getTimestamp()` or `format("u")` call fails without throwing its own exception.
   - In the compat layer: `FastUuid\Compat\Uuid::uuid7()`, `uuid8()` or `fromHexadecimal()` when the installed factory lacks that method, `OrderedTimeCodec::decodeBytes()` on bytes that are not a v1 UUID, and `UuidV2::getLocalDomainName()` for a domain other than person, group or org.
 
 All three implement `FastUuid\Exception\UuidExceptionInterface` (extends `\Throwable`), so one `catch` covers everything the extension throws.
