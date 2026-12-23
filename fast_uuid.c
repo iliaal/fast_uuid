@@ -2459,12 +2459,22 @@ static zend_result fu_local_id_arg(zend_long local_domain, zend_string *id_str,
     return SUCCESS;
 }
 
+static zend_always_inline bool fu_is_date_ce(const zend_class_entry *ce) {
+    return ce == php_date_get_immutable_ce() || ce == php_date_get_date_ce();
+}
+
+static zend_always_inline zend_function *fu_date_method(zend_object *dtobj, const char *lcname, size_t len) {
+    return zend_hash_str_find_ptr(&dtobj->ce->function_table, lcname, len);
+}
+
 /* Read whole seconds + sub-second microseconds off a DateTimeInterface. Throws
-   (returns FAILURE) if either call fails or raises. */
+   (returns FAILURE) if a call raises or returns a bad value. */
 static zend_result fu_dt_secs_micros(zend_object *dtobj, int64_t *secs, uint32_t *micros) {
-    /* Only exact built-in classes can bypass overridable methods. A stale or
-       missing timelib cache must fall back: timelib_update_ts is not exported. */
-    if (dtobj->ce == php_date_get_immutable_ce() || dtobj->ce == php_date_get_date_ce()) {
+    /* Skip the calls only when neither method is overridden. A stale or missing
+       timelib cache must fall back: timelib_update_ts is not exported. */
+    if (fu_is_date_ce(dtobj->ce)
+        || (fu_is_date_ce(fu_date_method(dtobj, ZEND_STRL("format"))->common.scope)
+            && fu_is_date_ce(fu_date_method(dtobj, ZEND_STRL("gettimestamp"))->common.scope))) {
         php_date_obj *dobj = php_date_obj_from_obj(dtobj);
         if (dobj->time && dobj->time->sse_uptodate) {
             *secs = (int64_t)dobj->time->sse;
@@ -2472,17 +2482,11 @@ static zend_result fu_dt_secs_micros(zend_object *dtobj, int64_t *secs, uint32_t
             return SUCCESS;
         }
     }
-    zval zdt; ZVAL_OBJ(&zdt, dtobj);
-    zval fn, ret;
-    ZVAL_STRING(&fn, "getTimestamp");
+    zval ret, afmt;
     ZVAL_UNDEF(&ret);
-    zend_result cr = call_user_function(NULL, &zdt, &fn, &ret, 0, NULL);
-    zval_ptr_dtor(&fn);
-    if (cr != SUCCESS || EG(exception)) {
-        if (Z_TYPE(ret) != IS_UNDEF) zval_ptr_dtor(&ret);
-        if (!EG(exception)) {
-            zend_throw_exception(fu_ex_unsupported, "DateTime getTimestamp() failed", 0);
-        }
+    zend_call_known_instance_method_with_0_params(fu_date_method(dtobj, ZEND_STRL("gettimestamp")), dtobj, &ret);
+    if (EG(exception)) {
+        zval_ptr_dtor(&ret);
         return FAILURE;
     }
     if (Z_TYPE(ret) != IS_LONG) {
@@ -2491,15 +2495,11 @@ static zend_result fu_dt_secs_micros(zend_object *dtobj, int64_t *secs, uint32_t
         return FAILURE;
     }
     *secs = (int64_t)Z_LVAL(ret);
-    zval afmt; ZVAL_STRING(&fn, "format"); ZVAL_STRING(&afmt, "u");
+    ZVAL_CHAR(&afmt, 'u');
     ZVAL_UNDEF(&ret);
-    cr = call_user_function(NULL, &zdt, &fn, &ret, 1, &afmt);
-    zval_ptr_dtor(&fn); zval_ptr_dtor(&afmt);
-    if (cr != SUCCESS || EG(exception)) {
-        if (Z_TYPE(ret) != IS_UNDEF) zval_ptr_dtor(&ret);
-        if (!EG(exception)) {
-            zend_throw_exception(fu_ex_unsupported, "DateTime format(\"u\") failed", 0);
-        }
+    zend_call_known_instance_method_with_1_params(fu_date_method(dtobj, ZEND_STRL("format")), dtobj, &ret, &afmt);
+    if (EG(exception)) {
+        zval_ptr_dtor(&ret);
         return FAILURE;
     }
     /* Subclasses can override format("u"); require six digits to prevent
