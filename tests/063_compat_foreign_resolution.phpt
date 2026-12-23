@@ -192,8 +192,77 @@ foreach (array_merge($foreign, [
     $canonicalEncoding = $canonicalEncoding && (new StringCodec())->encode($namespace) === $dns;
 }
 var_dump($canonicalEncoding);
+
+// Cache the method contract, not an object's returned UUID or its success.
+final class ForeignMutableCoreUuid extends ForeignCanonicalUuid
+{
+    public int $calls = 0;
+    public mixed $result = null;
+    public function getCore(): mixed
+    {
+        $this->calls++;
+        if ($this->result instanceof RuntimeException) {
+            throw $this->result;
+        }
+        return $this->result;
+    }
+}
+$textOnly = '00112233-4455-4677-8899-aabbccddeeff';
+$codec = new StringCodec();
+$first = new ForeignMutableCoreUuid($textOnly);
+$second = new ForeignMutableCoreUuid($dns);
+$first->result = FastUuid\Uuid::fromString($dns);
+var_dump($codec->encode($first) === $dns);
+$first->result = null;
+var_dump($codec->encode($first) === $textOnly);
+$first->result = new stdClass();
+var_dump($codec->encodeBinary($first) === hex2bin(str_replace('-', '', $textOnly)));
+$second->result = FastUuid\Uuid::fromString($textOnly);
+var_dump($codec->encode($second) === $textOnly);
+$first->result = FastUuid\Uuid::fromString($dns);
+var_dump((new Guid($first))->getCore()->toString() === $dns);
+$first->result = new RuntimeException('adapter failure');
+try {
+    $codec->encode($first);
+    var_dump(false);
+} catch (RuntimeException $e) {
+    var_dump($e === $first->result);
+}
+var_dump($first->calls === 5 && $second->calls === 1);
+// Eligibility cannot spill across class names after a compatible method is cached.
+var_dump($codec->encode(new ForeignStringCoreUuid($textOnly)) === $textOnly);
+
+// PHP 8.3+ permits class_alias() on internal interfaces. A negative
+// return-type test must not hide a compatible alias declared later.
+if (PHP_VERSION_ID >= 80300) {
+    final class ForeignLateCoreUuid extends ForeignCanonicalUuid
+    {
+        public int $calls = 0;
+        public function getCore(): LateCoreInterface
+        {
+            $this->calls++;
+            return FastUuid\Uuid::fromString('6ba7b810-9dad-11d1-80b4-00c04fd430c8');
+        }
+    }
+    $late = new ForeignLateCoreUuid($textOnly);
+    var_dump($codec->encode($late) === $textOnly && $late->calls === 0);
+    class_alias(FastUuid\UuidInterface::class, LateCoreInterface::class);
+    var_dump($codec->encode($late) === $dns && $late->calls === 1);
+} else {
+    var_dump(true, true); // Internal-interface aliases are unavailable.
+}
 ?>
 --EXPECT--
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
 bool(true)
 bool(true)
 bool(true)
