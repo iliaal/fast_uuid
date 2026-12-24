@@ -87,6 +87,15 @@ $decimalCompare = static function (string $left, string $right): int {
 var_dump($decimalCompare($before, $actual) <= 0);
 var_dump($decimalCompare($actual, $after) <= 0);
 
+foreach ([DateTime::class, DateTimeImmutable::class] as $type) {
+    $last = new $type('@281474976710.655999');
+    $firstInvalid = new $type('@281474976710.656000');
+    $beforeEpoch = new $type('@-0.000001');
+    var_dump(bin2hex(substr($factory->uuid7($last)->getBytes(), 0, 6)) === 'ffffffffffff');
+    var_dump(rejectsV7(fn() => $factory->uuid7($firstInvalid), 'uuid7 timestamp out of range (max ~year 10889)'));
+    var_dump(rejectsV7(fn() => $factory->uuid7($beforeEpoch), 'uuid7 does not support dates before 1970-01-01'));
+}
+
 if (PHP_INT_SIZE >= 8) {
     $max = 0xffffffffffff;
     var_dump(substr($factory->uuid7($max)->getBytes(), 0, 6) === substr(FastUuid\Uuid::uuid7($max)->getBytes(), 0, 6));
@@ -103,6 +112,12 @@ else {
 }
 ?>
 --EXPECT--
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
 bool(true)
 bool(true)
 bool(true)

@@ -18,6 +18,9 @@ use FastUuid\Compat\UuidInterface;
 
 final class WrapperClass
 {
+    /** @var array<class-string, true> */
+    private static array $coreAccessors = [];
+
     private const NIL_BYTES = "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
     private const MAX_BYTES = "\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff";
 
@@ -161,29 +164,35 @@ final class WrapperClass
         optional getCore() name collision as the accessor protocol. */
     public static function coreFrom(UuidInterface $uuid): \FastUuid\Uuid
     {
-        // Only classes whose getCore() cannot be overridden skip the
-        // reflection walk. An open AbstractUuid subclass may narrow getCore()
-        // to `never` or otherwise, and must be judged as any foreign class.
+        // Known final wrappers need no contract check. An open AbstractUuid
+        // subclass may narrow getCore() to `never` or otherwise, and must be
+        // judged as any foreign class.
         if ($uuid instanceof Guid || isset(self::FINAL_WRAPPERS[$uuid::class])) {
             return $uuid->getCore();
         }
-        if (\method_exists($uuid, 'getCore')) {
+        if (!\method_exists($uuid, 'getCore')) {
+            return \FastUuid\Uuid::fromString($uuid->toString());
+        }
+        if (!isset(self::$coreAccessors[$uuid::class])) {
             $method = new \ReflectionMethod($uuid, 'getCore');
-            if ($method->isPublic()
-                && !$method->isStatic()
-                && $method->getNumberOfRequiredParameters() === 0) {
-                $returnType = $method->getReturnType();
-                if ($returnType !== null && !self::returnTypeMayBeCore(
-                    $returnType,
-                    $method->getDeclaringClass()->getName(),
-                )) {
-                    return \FastUuid\Uuid::fromString($uuid->toString());
-                }
-                $core = $uuid->getCore();
-                if ($core instanceof \FastUuid\Uuid) {
-                    return $core;
-                }
+            if (!$method->isPublic() || $method->isStatic()
+                || $method->getNumberOfRequiredParameters() !== 0) {
+                return \FastUuid\Uuid::fromString($uuid->toString());
             }
+            $returnType = $method->getReturnType();
+            if ($returnType !== null && !self::returnTypeMayBeCore(
+                $returnType,
+                $method->getDeclaringClass()->getName(),
+            )) {
+                return \FastUuid\Uuid::fromString($uuid->toString());
+            }
+            // Cache only positive method-contract checks: a previously
+            // unavailable named return type may become available later.
+            self::$coreAccessors[$uuid::class] = true;
+        }
+        $core = $uuid->getCore();
+        if ($core instanceof \FastUuid\Uuid) {
+            return $core;
         }
 
         return \FastUuid\Uuid::fromString($uuid->toString());

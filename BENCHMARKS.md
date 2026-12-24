@@ -217,7 +217,8 @@ Neoverse-N1 has a slower single thread, but the speedup over ramsey holds: its
 pure-PHP work runs on the same slower core.
 
 Reproduce: `bench/run_neon.sh <neon.so> <scalar.so>` drives the A/B and the
-ramsey comparison.
+ramsey comparison. The optional `iters` and `runs` arguments must be positive
+decimal integers; omit them to use 300,000 iterations and 25 runs.
 
 ## AES-256-CTR refill
 

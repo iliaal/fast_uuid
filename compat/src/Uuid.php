@@ -184,8 +184,8 @@ final class Uuid
 
     public static function fromHexadecimal(Hexadecimal|string $hex): UuidInterface
     {
-        $factory = self::getFactory();
-        if (\method_exists($factory, 'fromHexadecimal')) {
+        $factory = self::$factory ??= new UuidFactory();
+        if ($factory instanceof UuidFactory || \method_exists($factory, 'fromHexadecimal')) {
             return $factory->fromHexadecimal($hex);
         }
         throw new UnsupportedOperationException('The provided factory does not support the fromHexadecimal() method');

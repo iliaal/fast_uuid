@@ -2,7 +2,15 @@
 # Drive the NEON-vs-scalar A/B plus a ramsey/uuid headline on this ARM box.
 # Usage: run_neon.sh <neon.so> <scalar.so> [core] [iters] [runs]
 set -euo pipefail
+if (( $# < 2 || $# > 5 )); then
+  printf 'Usage: %s <neon.so> <scalar.so> [core] [iters] [runs]\n' "${0##*/}" >&2
+  exit 64
+fi
 NEON="$1"; SCALAR="$2"; CORE="${3:-3}"; ITERS="${4:-300000}"; RUNS="${5:-25}"
+if [[ ! "$ITERS" =~ ^0*[123456789][0123456789]*$ || ! "$RUNS" =~ ^0*[123456789][0123456789]*$ ]]; then
+  printf 'iters and runs must be positive decimal integers\n' >&2
+  exit 64
+fi
 PHP=php
 HARNESS="$(dirname "$0")/neon_bench.php"
 PIN="taskset -c $CORE"

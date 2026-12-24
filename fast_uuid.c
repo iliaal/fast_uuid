@@ -2079,30 +2079,149 @@ static zend_always_inline void fu_gen_v8(unsigned char *b, const unsigned char *
 /* big-integer helpers (cold path)                                    */
 /* ------------------------------------------------------------------ */
 
+#if defined(__x86_64__) && defined(__SIZEOF_INT128__) && !defined(_MSC_VER)
+/* x86-64 with GCC or Clang: split the value into parts below 10^19 with at
+   most two 128-bit divisions by 10^19, then print each part in nine-digit
+   groups. This replaces the serial chain of up to 20 limb divisions below,
+   which other targets keep. */
+# define FU_DEC_P19 10000000000000000000ULL
+
+static const char fu_dec2[200] =
+    "00010203040506070809101112131415161718192021222324252627282930313233343536373839"
+    "40414243444546474849505152535455565758596061626364656667686970717273747576777879"
+    "8081828384858687888990919293949596979899";
+
+static zend_always_inline void fu_dec9(char *o, uint32_t v) {
+    uint32_t a = v / 100000000U, r = v - a * 100000000U;
+    uint32_t h = r / 10000U, l = r - h * 10000U;
+    uint32_t h1 = h / 100U, h2 = h - h1 * 100U, l1 = l / 100U, l2 = l - l1 * 100U;
+    o[0] = (char)('0' + a);
+    o[1] = fu_dec2[2 * h1]; o[2] = fu_dec2[2 * h1 + 1];
+    o[3] = fu_dec2[2 * h2]; o[4] = fu_dec2[2 * h2 + 1];
+    o[5] = fu_dec2[2 * l1]; o[6] = fu_dec2[2 * l1 + 1];
+    o[7] = fu_dec2[2 * l2]; o[8] = fu_dec2[2 * l2 + 1];
+}
+
+/* v < 10^19, zero-padded to 19 digits */
+static zend_always_inline void fu_dec19(char *o, uint64_t v) {
+    uint64_t hi = v / 1000000000ULL;
+    uint32_t lo = (uint32_t)(v - hi * 1000000000ULL);
+    uint32_t top = (uint32_t)(hi / 1000000000ULL);
+    fu_dec9(o + 1, (uint32_t)(hi - (uint64_t)top * 1000000000ULL));
+    fu_dec9(o + 10, lo);
+    o[0] = (char)('0' + top);
+}
+
+static size_t fu_dec_u64(char *o, uint64_t v) {
+    char t[20];
+    int k = 20;
+    while (v >= 100) {
+        uint64_t q = v / 100;
+        unsigned pair = (unsigned)(v - q * 100);
+        k -= 2;
+        memcpy(t + k, fu_dec2 + 2 * pair, 2);
+        v = q;
+    }
+    if (v >= 10) {
+        k -= 2;
+        memcpy(t + k, fu_dec2 + 2 * (unsigned)v, 2);
+    } else {
+        t[--k] = (char)('0' + v);
+    }
+    memcpy(o, t + k, 20 - k);
+    return (size_t)(20 - k);
+}
+
 static zend_string *fu_to_decimal(const unsigned char *b) {
-    unsigned char t[16]; memcpy(t, b, 16);
-    char buf[40]; int pos = 40, nz;
-    do {
-        int rem = 0; nz = 0;
-        for (int i = 0; i < 16; i++) {
-            int cur = (rem << 8) | t[i];
-            t[i] = cur / 10; rem = cur % 10;
-            if (t[i]) nz = 1;
+    uint64_t hi = 0, lo = 0;
+    for (int i = 0; i < 8; i++) {
+        hi = (hi << 8) | b[i];
+        lo = (lo << 8) | b[8 + i];
+    }
+    char buf[40];
+    size_t n;
+    if (!hi) {
+        n = fu_dec_u64(buf, lo);
+    } else {
+        unsigned __int128 v = ((unsigned __int128)hi << 64) | lo;
+        unsigned __int128 q = v / FU_DEC_P19;
+        uint64_t r0 = (uint64_t)(v % FU_DEC_P19);
+        if (q < FU_DEC_P19) {
+            n = fu_dec_u64(buf, (uint64_t)q);
+        } else {
+            buf[0] = (char)('0' + (uint64_t)(q / FU_DEC_P19));
+            fu_dec19(buf + 1, (uint64_t)(q % FU_DEC_P19));
+            n = 20;
         }
-        buf[--pos] = '0' + rem;
-    } while (nz);
+        fu_dec19(buf + n, r0);
+        n += 19;
+    }
+    return zend_string_init(buf, n, 0);
+}
+#else
+static zend_string *fu_to_decimal(const unsigned char *b) {
+    uint32_t limbs[4];
+    for (int i = 0; i < 4; i++) {
+        const unsigned char *p = b + i * 4;
+        limbs[i] = ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16)
+                 | ((uint32_t)p[2] << 8) | p[3];
+    }
+
+    /* Divide one nine-digit group at a time, carrying the remainder across
+       32-bit limbs. Only the most significant group suppresses zero padding. */
+    const uint32_t radix = 1000000000;
+    char buf[40];
+    int pos = 40;
+    bool more;
+    do {
+        uint64_t rem = 0;
+        uint32_t nz = 0;
+        for (int i = 0; i < 4; i++) {
+            uint64_t cur = (rem << 32) | limbs[i];
+            limbs[i] = (uint32_t)(cur / radix);
+            rem = cur % radix;
+            nz |= limbs[i];
+        }
+        more = nz != 0;
+        uint32_t digits = (uint32_t)rem;
+        for (int i = 0; i < 9 && (more || digits || i == 0); i++) {
+            buf[--pos] = '0' + digits % 10;
+            digits /= 10;
+        }
+    } while (more);
     return zend_string_init(buf + pos, 40 - pos, 0);
 }
+#endif
 
 static int fu_from_decimal(const char *s, size_t len, unsigned char out[16]) {
     if (!len) return 0;
     if ((len > 1 && s[0] == '0') || len > 39) return 0;
-    memset(out, 0, 16);
-    for (size_t i = 0; i < len; i++) {
-        if (s[i] < '0' || s[i] > '9') return 0;
-        int carry = s[i] - '0';
-        for (int j = 15; j >= 0; j--) { int cur = out[j]*10 + carry; out[j] = cur & 0xff; carry = cur >> 8; }
+    uint32_t limbs[4] = {0};
+    const uint32_t radix = 1000000000;
+    /* Consume the short leading group first, then carry across 32-bit
+       limbs once per nine decimal digits. Each multiply-add fits in 64 bits. */
+    size_t width = (len - 1) % 9 + 1;
+    for (size_t i = 0; i < len; width = 9) {
+        uint32_t carry = 0;
+        size_t end = i + width;
+        for (; i < end; i++) {
+            if (s[i] < '0' || s[i] > '9') return 0;
+            carry = carry * 10 + (uint32_t)(s[i] - '0');
+        }
+        for (int j = 3; j >= 0; j--) {
+            uint64_t cur = (uint64_t)limbs[j] * radix + carry;
+            limbs[j] = (uint32_t)cur;
+            carry = (uint32_t)(cur >> 32);
+        }
         if (carry) return 0; /* > 128 bits */
+    }
+    for (int i = 0; i < 4; i++) {
+        uint32_t limb = limbs[i];
+        unsigned char *p = out + 4 * i;
+        p[0] = (unsigned char)(limb >> 24);
+        p[1] = (unsigned char)(limb >> 16);
+        p[2] = (unsigned char)(limb >> 8);
+        p[3] = (unsigned char)limb;
     }
     return 1;
 }
@@ -2340,12 +2459,22 @@ static zend_result fu_local_id_arg(zend_long local_domain, zend_string *id_str,
     return SUCCESS;
 }
 
+static zend_always_inline bool fu_is_date_ce(const zend_class_entry *ce) {
+    return ce == php_date_get_immutable_ce() || ce == php_date_get_date_ce();
+}
+
+static zend_always_inline zend_function *fu_date_method(zend_object *dtobj, const char *lcname, size_t len) {
+    return zend_hash_str_find_ptr(&dtobj->ce->function_table, lcname, len);
+}
+
 /* Read whole seconds + sub-second microseconds off a DateTimeInterface. Throws
-   (returns FAILURE) if either call fails or raises. */
+   (returns FAILURE) if a call raises or returns a bad value. */
 static zend_result fu_dt_secs_micros(zend_object *dtobj, int64_t *secs, uint32_t *micros) {
-    /* Only exact built-in classes can bypass overridable methods. A stale or
-       missing timelib cache must fall back: timelib_update_ts is not exported. */
-    if (dtobj->ce == php_date_get_immutable_ce() || dtobj->ce == php_date_get_date_ce()) {
+    /* Skip the calls only when neither method is overridden. A stale or missing
+       timelib cache must fall back: timelib_update_ts is not exported. */
+    if (fu_is_date_ce(dtobj->ce)
+        || (fu_is_date_ce(fu_date_method(dtobj, ZEND_STRL("format"))->common.scope)
+            && fu_is_date_ce(fu_date_method(dtobj, ZEND_STRL("gettimestamp"))->common.scope))) {
         php_date_obj *dobj = php_date_obj_from_obj(dtobj);
         if (dobj->time && dobj->time->sse_uptodate) {
             *secs = (int64_t)dobj->time->sse;
@@ -2353,17 +2482,11 @@ static zend_result fu_dt_secs_micros(zend_object *dtobj, int64_t *secs, uint32_t
             return SUCCESS;
         }
     }
-    zval zdt; ZVAL_OBJ(&zdt, dtobj);
-    zval fn, ret;
-    ZVAL_STRING(&fn, "getTimestamp");
+    zval ret, afmt;
     ZVAL_UNDEF(&ret);
-    zend_result cr = call_user_function(NULL, &zdt, &fn, &ret, 0, NULL);
-    zval_ptr_dtor(&fn);
-    if (cr != SUCCESS || EG(exception)) {
-        if (Z_TYPE(ret) != IS_UNDEF) zval_ptr_dtor(&ret);
-        if (!EG(exception)) {
-            zend_throw_exception(fu_ex_unsupported, "DateTime getTimestamp() failed", 0);
-        }
+    zend_call_known_instance_method_with_0_params(fu_date_method(dtobj, ZEND_STRL("gettimestamp")), dtobj, &ret);
+    if (EG(exception)) {
+        zval_ptr_dtor(&ret);
         return FAILURE;
     }
     if (Z_TYPE(ret) != IS_LONG) {
@@ -2372,15 +2495,11 @@ static zend_result fu_dt_secs_micros(zend_object *dtobj, int64_t *secs, uint32_t
         return FAILURE;
     }
     *secs = (int64_t)Z_LVAL(ret);
-    zval afmt; ZVAL_STRING(&fn, "format"); ZVAL_STRING(&afmt, "u");
+    ZVAL_CHAR(&afmt, 'u');
     ZVAL_UNDEF(&ret);
-    cr = call_user_function(NULL, &zdt, &fn, &ret, 1, &afmt);
-    zval_ptr_dtor(&fn); zval_ptr_dtor(&afmt);
-    if (cr != SUCCESS || EG(exception)) {
-        if (Z_TYPE(ret) != IS_UNDEF) zval_ptr_dtor(&ret);
-        if (!EG(exception)) {
-            zend_throw_exception(fu_ex_unsupported, "DateTime format(\"u\") failed", 0);
-        }
+    zend_call_known_instance_method_with_1_params(fu_date_method(dtobj, ZEND_STRL("format")), dtobj, &ret, &afmt);
+    if (EG(exception)) {
+        zval_ptr_dtor(&ret);
         return FAILURE;
     }
     /* Subclasses can override format("u"); require six digits to prevent
@@ -2406,34 +2525,29 @@ static zend_result fu_dt_secs_micros(zend_object *dtobj, int64_t *secs, uint32_t
 }
 
 static zend_result fu_make_datetime_from_string(zval *rv, int64_t secs, uint32_t micros) {
-    zend_string *buf = strpprintf(0, "%lld.%06u", (long long)secs, micros);
-    zval callable, args[2], ret;
-    array_init(&callable);
-    add_next_index_string(&callable, "DateTimeImmutable");
-    add_next_index_string(&callable, "createFromFormat");
-    ZVAL_STRING(&args[0], "U.u");
-    ZVAL_STR(&args[1], buf); /* transfers buf ref */
-    zend_result ok = FAILURE;
-    ZVAL_UNDEF(&ret);
-    if (call_user_function(NULL, NULL, &callable, &ret, 2, args) == SUCCESS && Z_TYPE(ret) == IS_OBJECT) {
-        ZVAL_COPY_VALUE(rv, &ret);
-        ok = SUCCESS;
-    } else if (Z_TYPE(ret) != IS_UNDEF) {
-        zval_ptr_dtor(&ret);
+    /* Same steps as DateTimeImmutable::createFromFormat("U.u", ...), without
+       the userland call. */
+    char buf[32];
+    int n = snprintf(buf, sizeof(buf), "%lld.%06u", (long long)secs, (unsigned)micros);
+    zval tmp;
+    ZVAL_UNDEF(&tmp);
+    php_date_instantiate(php_date_get_immutable_ce(), &tmp);
+    if (!EG(exception) && Z_TYPE(tmp) == IS_OBJECT
+        && php_date_initialize(php_date_obj_from_obj(Z_OBJ(tmp)), buf, (size_t)n, "U.u", NULL, PHP_DATE_INIT_FORMAT)) {
+        ZVAL_COPY_VALUE(rv, &tmp);
+        return SUCCESS;
     }
-    zval_ptr_dtor(&callable);
-    zval_ptr_dtor(&args[0]);
-    zval_ptr_dtor(&args[1]);
-    if (ok != SUCCESS && !EG(exception)) {
+    if (Z_TYPE(tmp) != IS_UNDEF) zval_ptr_dtor(&tmp);
+    if (!EG(exception)) {
         zend_throw_exception(fu_ex_unsupported, "Could not build DateTimeImmutable from UUID timestamp", 0);
     }
-    return ok;
+    return FAILURE;
 }
 
 /* build a DateTimeImmutable (UTC) from whole seconds + microseconds, preserving
    sub-second. 8.4+ uses ext/date's internal constructor (PHPAPI) directly when
    the seconds fit zend_long; older versions and 32-bit overflow cases fall back
-   to DateTimeImmutable::createFromFormat("U.u"). */
+   to parsing "U.u" through php_date_initialize(), as createFromFormat does. */
 static zend_result fu_make_datetime(zval *rv, int64_t secs, uint32_t micros) {
 #if PHP_VERSION_ID >= 80400
     if (secs >= (int64_t) ZEND_LONG_MIN && secs <= (int64_t) ZEND_LONG_MAX) {
@@ -2785,38 +2899,45 @@ PHP_METHOD(FastUuid_Uuid, getInteger) {
     RETURN_STR(fu_to_decimal(u->b)); /* numeric string (ramsey wraps in IntegerObject) */
 }
 
+/* Decode only the timestamp bits. Both callers check the variant and version. */
+static zend_always_inline uint64_t fu_gregorian_ticks(const unsigned char *b, int ver) {
+    if (ver == 6) {
+        return ((uint64_t)b[0]<<52)|((uint64_t)b[1]<<44)|((uint64_t)b[2]<<36)
+             |((uint64_t)b[3]<<28)|((uint64_t)b[4]<<20)|((uint64_t)b[5]<<12)
+             |((uint64_t)(b[6]&0x0f)<<8)|b[7];
+    }
+    /* v2 replaces time_low with a local ID. */
+    uint64_t th = ((uint64_t)(b[6]&0x0f)<<8)|b[7];
+    uint64_t tm = ((uint64_t)b[4]<<8)|b[5];
+    uint64_t tl = (ver == 2) ? 0
+        : ((uint64_t)b[0]<<24)|((uint64_t)b[1]<<16)|((uint64_t)b[2]<<8)|b[3];
+    return (th<<48)|(tm<<32)|tl;
+}
+
+static zend_always_inline uint64_t fu_v7_millis(const unsigned char *b) {
+    return ((uint64_t)b[0]<<40)|((uint64_t)b[1]<<32)|((uint64_t)b[2]<<24)
+         |((uint64_t)b[3]<<16)|((uint64_t)b[4]<<8)|b[5];
+}
+
 /* Decode the embedded timestamp of a time-based UUID into unix seconds +
    microseconds. Returns 1 for v1/v2/v6/v7, 0 for versions with no timestamp. */
-static int fu_decode_time(const unsigned char *b, int64_t *secs, uint32_t *micros, bool round_us) {
+static int fu_decode_time(const unsigned char *b, int64_t *secs, uint32_t *micros) {
     if ((b[8] & 0xC0) != 0x80) return 0;
     int ver = (b[6] >> 4) & 0x0f;
     if (ver == 1 || ver == 2 || ver == 6) {
-        uint64_t t60;
-        if (ver == 6) {
-            t60 = ((uint64_t)b[0]<<52)|((uint64_t)b[1]<<44)|((uint64_t)b[2]<<36)
-                 |((uint64_t)b[3]<<28)|((uint64_t)b[4]<<20)|((uint64_t)b[5]<<12)
-                 |((uint64_t)(b[6]&0x0f)<<8)|b[7];
-        } else {
-            /* v1 full 60-bit; v2 zeros time_low (holds local id, coarse ~429s resolution). */
-            uint64_t th = ((uint64_t)(b[6]&0x0f)<<8)|b[7];
-            uint64_t tm = ((uint64_t)b[4]<<8)|b[5];
-            uint64_t tl = (ver == 2) ? 0
-                : ((uint64_t)b[0]<<24)|((uint64_t)b[1]<<16)|((uint64_t)b[2]<<8)|b[3];
-            t60 = (th<<48)|(tm<<32)|tl;
-        }
+        uint64_t t60 = fu_gregorian_ticks(b, ver);
         /* The epoch offset is an exact number of seconds, so the remainder is unchanged. */
         int64_t s = (int64_t)(t60 / 10000000ULL) - (int64_t)(FU_GREG_UNIX_EPOCH / 10000000ULL);
         uint64_t frac = t60 % 10000000ULL;
         /* getDateTime rounds 100 ns ticks to the nearest microsecond, halves up, as ramsey/uuid 4.10
            does; getTimestampMillis keeps floor milliseconds. */
-        uint32_t us = (uint32_t)((frac + (round_us ? 5ULL : 0ULL)) / 10ULL);
+        uint32_t us = (uint32_t)((frac + 5ULL) / 10ULL);
         if (us == 1000000U) { s++; us = 0; }
         *secs = s; *micros = us;
         return 1;
     }
     if (ver == 7) {
-        uint64_t ms = ((uint64_t)b[0]<<40)|((uint64_t)b[1]<<32)|((uint64_t)b[2]<<24)
-                     |((uint64_t)b[3]<<16)|((uint64_t)b[4]<<8)|b[5];
+        uint64_t ms = fu_v7_millis(b);
         *secs   = (int64_t)(ms / 1000ULL);
         *micros = (uint32_t)((ms % 1000ULL) * 1000ULL);
         return 1;
@@ -2828,7 +2949,7 @@ PHP_METHOD(FastUuid_Uuid, getDateTime) {
     ZEND_PARSE_PARAMETERS_NONE();
     fu_obj *u = fu_from_zobj(Z_OBJ_P(getThis()));
     int64_t secs; uint32_t micros;
-    if (!fu_decode_time(u->b, &secs, &micros, true)) {
+    if (!fu_decode_time(u->b, &secs, &micros)) {
         zend_throw_exception(fu_ex_unsupported, "UUID has no embedded timestamp", 0);
         RETURN_THROWS();
     }
@@ -2845,21 +2966,9 @@ PHP_METHOD(FastUuid_Uuid, getTimestampMillis) {
     int ver = (b[6] >> 4) & 0x0f;
     int64_t millis;
     if (ver == 7) {
-        millis = (int64_t)(((uint64_t)b[0] << 40) | ((uint64_t)b[1] << 32) | ((uint64_t)b[2] << 24)
-                         | ((uint64_t)b[3] << 16) | ((uint64_t)b[4] << 8)  | b[5]);
+        millis = (int64_t)fu_v7_millis(b);
     } else if (ver == 1 || ver == 2 || ver == 6) {
-        uint64_t t60;
-        if (ver == 6) {
-            t60 = ((uint64_t)b[0] << 52) | ((uint64_t)b[1] << 44) | ((uint64_t)b[2] << 36)
-                | ((uint64_t)b[3] << 28) | ((uint64_t)b[4] << 20) | ((uint64_t)b[5] << 12)
-                | ((uint64_t)(b[6] & 0x0f) << 8) | b[7];
-        } else {
-            uint64_t th = ((uint64_t)(b[6] & 0x0f) << 8) | b[7];
-            uint64_t tm = ((uint64_t)b[4] << 8) | b[5];
-            uint64_t tl = (ver == 2) ? 0
-                : ((uint64_t)b[0] << 24) | ((uint64_t)b[1] << 16) | ((uint64_t)b[2] << 8) | b[3];
-            t60 = (th << 48) | (tm << 32) | tl;
-        }
+        uint64_t t60 = fu_gregorian_ticks(b, ver);
         millis = (int64_t)(t60 / 10000ULL) - (int64_t)(FU_GREG_UNIX_EPOCH / 10000ULL);
     } else {
         zend_throw_exception(fu_ex_unsupported, "UUID has no embedded timestamp", 0);
@@ -2872,19 +2981,43 @@ PHP_METHOD(FastUuid_Uuid, getTimestampMillis) {
     RETURN_LONG((zend_long) millis);
 }
 
+static const struct {
+    const char *name;
+    uint8_t name_len;
+    uint8_t hex_len;
+} fu_fields[] = {
+    {"time_low",                  sizeof("time_low") - 1,                   8},
+    {"time_mid",                  sizeof("time_mid") - 1,                   4},
+    {"time_hi_and_version",       sizeof("time_hi_and_version") - 1,        4},
+    {"clock_seq_hi_and_reserved", sizeof("clock_seq_hi_and_reserved") - 1,  2},
+    {"clock_seq_low",             sizeof("clock_seq_low") - 1,              2},
+    {"node",                      sizeof("node") - 1,                      12},
+};
+#define FU_FIELDS_COUNT (sizeof(fu_fields) / sizeof(fu_fields[0]))
+static zend_string *fu_field_keys[FU_FIELDS_COUNT];
+
 PHP_METHOD(FastUuid_Uuid, getFields) {
     /* ramsey returns a FieldsInterface object; the compat layer supplies
        that shape, so the core returns a hex array. */
     ZEND_PARSE_PARAMETERS_NONE();
     fu_obj *u = fu_from_zobj(Z_OBJ_P(getThis()));
-    array_init_size(return_value, 6);
+    array_init_size(return_value, FU_FIELDS_COUNT);
     char hx[32]; fu_hex32(u->b, hx);
-    add_assoc_stringl_ex(return_value, "time_low",                  sizeof("time_low") - 1,                  hx,      8);
-    add_assoc_stringl_ex(return_value, "time_mid",                  sizeof("time_mid") - 1,                  hx + 8,  4);
-    add_assoc_stringl_ex(return_value, "time_hi_and_version",       sizeof("time_hi_and_version") - 1,       hx + 12, 4);
-    add_assoc_stringl_ex(return_value, "clock_seq_hi_and_reserved", sizeof("clock_seq_hi_and_reserved") - 1, hx + 16, 2);
-    add_assoc_stringl_ex(return_value, "clock_seq_low",             sizeof("clock_seq_low") - 1,             hx + 18, 2);
-    add_assoc_stringl_ex(return_value, "node",                      sizeof("node") - 1,                      hx + 20, 12);
+    const char *part = hx;
+    if (EXPECTED(fu_field_keys[0] != NULL)) {
+        for (size_t i = 0; i < FU_FIELDS_COUNT; i++) {
+            zval value;
+            ZVAL_STRINGL(&value, part, fu_fields[i].hex_len);
+            zend_hash_add_new(Z_ARRVAL_P(return_value), fu_field_keys[i], &value);
+            part += fu_fields[i].hex_len;
+        }
+    } else {
+        for (size_t i = 0; i < FU_FIELDS_COUNT; i++) {
+            add_assoc_stringl_ex(return_value, fu_fields[i].name, fu_fields[i].name_len,
+                part, fu_fields[i].hex_len);
+            part += fu_fields[i].hex_len;
+        }
+    }
 }
 
 static zend_never_inline void fu_equals_slow(zval *return_value, const unsigned char self_b[16], zval *o) {
@@ -3811,11 +3944,18 @@ PHP_MINIT_FUNCTION(fast_uuid) {
 
     fu_str_getcore = zend_string_init("getcore", sizeof("getcore") - 1, 1);
     zend_string_hash_val(fu_str_getcore);
+    /* dl() runs after startup; only retain engine-owned permanent keys. */
+    if (type == MODULE_PERSISTENT) {
+        for (size_t i = 0; i < FU_FIELDS_COUNT; i++) {
+            fu_field_keys[i] = zend_string_init_interned(fu_fields[i].name, fu_fields[i].name_len, true);
+        }
+    }
 
     return SUCCESS;
 }
 
 PHP_MSHUTDOWN_FUNCTION(fast_uuid) {
+    memset(fu_field_keys, 0, sizeof(fu_field_keys));
     if (fu_str_getcore) {
         zend_string_release(fu_str_getcore);
         fu_str_getcore = NULL;
