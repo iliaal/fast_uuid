@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - On 32-bit PHP, `Uuid::uuid7()` and `Uuid::fromDateTime()` accept a `DateTime` subclass past 2038 or before 1901 when it inherits both `getTimestamp()` and `format()`, as they do the built-in classes. Before, it threw "Epoch doesn't fit in a PHP integer". Compat `uuid7()` with a custom random generator still throws.
+- Compat `AbstractUuid` no longer has the public static helpers (`wrapCore()`, `mintV1()` to `mintV8()`, `mintFromDateTime()`) that the faster object creation added, so a subclass that declares a method with one of those names and a different signature loads again. Its public and protected methods match 0.10.0.
 
 ## [0.10.0] - 2026-11-20
 
