@@ -28,7 +28,11 @@ use FastUuid\Compat\UuidInterface;
  */
 final class Minter extends WrapperState
 {
-    /** @var array<int|string, AbstractUuid> */
+    /**
+     * Keyed by version for UuidV1 to UuidV8, by class name for the rest.
+     *
+     * @var array<int|string, AbstractUuid>
+     */
     private static array $prototypes = [];
 
     private function __construct()
@@ -49,23 +53,18 @@ final class Minter extends WrapperState
 
     public static function wrapCore(\FastUuid\Uuid $core, ?CodecInterface $codec = null): UuidInterface
     {
-        return match ($core->getVersion()) {
-            4 => self::cloneWrapper(4, UuidV4::class, $core, $codec),
-            7 => self::cloneWrapper(7, UuidV7::class, $core, $codec),
-            1 => self::cloneWrapper(1, UuidV1::class, $core, $codec),
-            3 => self::cloneWrapper(3, UuidV3::class, $core, $codec),
-            5 => self::cloneWrapper(5, UuidV5::class, $core, $codec),
-            6 => self::cloneWrapper(6, UuidV6::class, $core, $codec),
-            2 => self::cloneWrapper(2, UuidV2::class, $core, $codec),
-            8 => self::cloneWrapper(8, UuidV8::class, $core, $codec),
-            default => self::wrapSpecial($core, $codec),
-        };
-    }
-
-    private static function wrapSpecial(\FastUuid\Uuid $core, ?CodecInterface $codec): UuidInterface
-    {
-        $class = WrapperClass::for($core);
-        return self::cloneWrapper($class, $class, $core, $codec);
+        // null (nil, max, non-RFC variant) reads key 0, which is never set.
+        $proto = self::$prototypes[$core->getVersion() ?? 0] ?? null;
+        if ($proto === null) {
+            $class = WrapperClass::for($core);
+            return self::cloneWrapper(WrapperClass::CLASS_VERSIONS[$class] ?? $class, $class, $core, $codec);
+        }
+        $obj = clone $proto;
+        $obj->core = $core;
+        if ($codec !== null && \get_class($codec) !== StringCodec::class) {
+            $obj->codec = $codec;
+        }
+        return $obj;
     }
 
     public static function mintV4(?CodecInterface $codec = null): UuidV4
