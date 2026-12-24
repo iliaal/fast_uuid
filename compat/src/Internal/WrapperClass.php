@@ -38,7 +38,7 @@ final class WrapperClass
 
     /**
      * Inverse of VERSION_CLASSES, keyed by class name for the constructor's
-     * fast path.
+     * fast path and Minter::wrapCore()'s prototype keys.
      *
      * @var array<class-string<\FastUuid\Compat\AbstractUuid>, int>
      */
@@ -74,9 +74,9 @@ final class WrapperClass
     ];
 
     /**
-     * The match arms in Minter::wrapCore(), VERSION_CLASSES and
-     * CLASS_VERSIONS must name the same class per version. Every other core
-     * (nil, max, nonstandard, unassigned versions) resolves through for().
+     * VERSION_CLASSES and CLASS_VERSIONS must name the same class per version.
+     * Every other core (nil, max, nonstandard, unassigned versions) resolves
+     * through for().
      */
     public static function instantiateMapped(
         \FastUuid\Uuid $core,
