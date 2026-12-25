@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native `Uuid::getFields()` reuses field-name keys when the extension loads at PHP startup. Keeping 8,192 field arrays took 0.70 ms instead of 1.21 ms and used 4,919,352 instead of 7,016,504 bytes of incremental peak PHP memory (PHP 8.4.28, Linux x86-64 AMD EPYC 9V74). Output is unchanged.
 - Faster compat UUIDv7 generation on 64-bit PHP with a custom random generator and built-in `DateTime` or `DateTimeImmutable` inputs.
 - `getDateTime()` on PHP 8.1–8.3 builds its `DateTimeImmutable` without a userland `createFromFormat()` call: reading a v1 or v7 UUID took 378 ns instead of 540 ns (median of 31 runs, PHP 8.3, x86-64 Intel Xeon @ 2.30GHz). Returned values are unchanged.
+- `getDateTime()` fills its `DateTimeImmutable` directly instead of parsing a formatted timestamp (PHP 8.1–8.3) or calling ext/date's timestamp constructor (8.4 and later). `getDateTime()` on 1,024 v7 UUIDs took 40 ns instead of 381 ns per call on PHP 8.3.6 with OPcache and 41 ns instead of 78 ns on PHP 8.4.29 without it (median of 15 processes, Linux x86-64 Intel Xeon @ 2.30GHz). Returned dates are unchanged.
 - Compat `Uuid::fromHexadecimal()` skips method lookup for built-in factory instances and subclasses. Importing and formatting 4,096 hexadecimal UUIDs took 1.39 ms instead of 1.66 ms (PHP 8.4.28, AMD EPYC 9V74 Linux x86-64). Custom factories, codecs, and UUID bytes are unchanged.
 - Compat `OrderedTimeCodec` copies whole UUIDv1 binary time fields instead of individual bytes. Decoding and re-encoding 8,192 ordered keys through `UuidFactory` took 6.74 ms instead of 8.05 ms on PHP 8.4, AMD EPYC 9V74 x86-64 Linux. Binary order is unchanged.
 - `Uuid::uuid7()` and `Uuid::fromDateTime()` read a `DateTime` or `DateTimeImmutable` subclass directly when it inherits both `getTimestamp()` and `format()`. `uuid7()` took 83 ns instead of 344 ns for such a subclass, and 441 ns instead of 525 ns for `CarbonImmutable` 3.10.3, which overrides `format()` (median of 15 processes, PHP 8.3.6 with OPcache, Linux x86-64 Intel Xeon @ 2.10GHz). Overrides are still called.
@@ -35,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - On 32-bit PHP, `Uuid::uuid7()` and `Uuid::fromDateTime()` accept a `DateTime` subclass past 2038 or before 1901 when it inherits both `getTimestamp()` and `format()`, as they do the built-in classes. Before, it threw "Epoch doesn't fit in a PHP integer". Compat `uuid7()` with a custom random generator still throws.
+- On PHP 8.1 to 8.3, `getDateTime()` no longer overwrites what `DateTimeImmutable::getLastErrors()` and `DateTime::getLastErrors()` report about the last date the caller parsed. PHP 8.4 and later did so only on 32-bit builds, for dates past the integer range.
 - Compat `AbstractUuid` no longer has the public static helpers (`wrapCore()`, `mintV1()` to `mintV8()`, `mintFromDateTime()`) that the faster object creation added, so a subclass that declares a method with one of those names and a different signature loads again. Its public and protected methods match 0.10.0.
 
 ## [0.10.0] - 2026-11-20
