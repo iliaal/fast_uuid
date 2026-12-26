@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Uuid::uuid7()` and `Uuid::fromDateTime()` read a `DateTime` or `DateTimeImmutable` subclass directly when it inherits both `getTimestamp()` and `format()`. `uuid7()` took 83 ns instead of 344 ns for such a subclass, and 441 ns instead of 525 ns for `CarbonImmutable` 3.10.3, which overrides `format()` (median of 15 processes, PHP 8.3.6 with OPcache, Linux x86-64 Intel Xeon @ 2.10GHz). Overrides are still called.
 - Compat `Uuid::fromString()` and `fromBytes()` find the cached wrapper of a version 1 to 8 UUID with one array lookup. Importing 8,192 UUIDv7 strings through `Uuid::fromString()` took 146 ns instead of 177 ns per UUID (median of 31 processes, PHP 8.3.6 with OPcache, Linux x86-64 Intel Xeon @ 2.30GHz). The nil, max and nonstandard UUIDs take about 10 ns longer; results are unchanged.
 
+### Performance
+- Compat `Rfc4122\Validator` checks the version and variant nibbles by membership after native strict shape validation. Validating 8,192 canonical UUIDv7 shipment keys through the configured compat facade took 1.68 ms instead of 2.25 ms (median of 15 alternating process pairs, PHP 8.4.28, AMD EPYC 9V74 Linux x86-64). Wrapped, nil, max, and rejected inputs retain their validation results.
+
 ### Fixed
 - On 32-bit PHP, `Uuid::uuid7()` and `Uuid::fromDateTime()` accept a `DateTime` subclass past 2038 or before 1901 when it inherits both `getTimestamp()` and `format()`, as they do the built-in classes. Before, it threw "Epoch doesn't fit in a PHP integer". Compat `uuid7()` with a custom random generator still throws.
 - On PHP 8.1 to 8.3, `getDateTime()` no longer overwrites what `DateTimeImmutable::getLastErrors()` and `DateTime::getLastErrors()` report about the last date the caller parsed. PHP 8.4 and later did so only on 32-bit builds, for dates past the integer range.
