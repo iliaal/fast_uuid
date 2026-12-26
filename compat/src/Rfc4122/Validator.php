@@ -33,9 +33,8 @@ class Validator implements ValidatorInterface
         }
 
         // The UUID is the last 36 characters, or the 36 before the closing brace.
-        $end = $uuid[-1] === '}' ? -1 : 0;
-        $version = $uuid[$end - 22];
-        if ($version >= '1' && $version <= '8' && \str_contains('89abAB', $uuid[$end - 17])) {
+        $end = \strlen($uuid) - ($uuid[-1] === '}' ? 1 : 0);
+        if (\str_contains('12345678', $uuid[$end - 22]) && \str_contains('89abAB', $uuid[$end - 17])) {
             return true;
         }
 
