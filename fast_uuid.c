@@ -2524,53 +2524,40 @@ static zend_result fu_dt_secs_micros(zend_object *dtobj, int64_t *secs, uint32_t
     return SUCCESS;
 }
 
-static zend_result fu_make_datetime_from_string(zval *rv, int64_t secs, uint32_t micros) {
-    /* Same steps as DateTimeImmutable::createFromFormat("U.u", ...), without
-       the userland call. */
-    char buf[32];
-    int n = snprintf(buf, sizeof(buf), "%lld.%06u", (long long)secs, (unsigned)micros);
-    zval tmp;
-    ZVAL_UNDEF(&tmp);
-    php_date_instantiate(php_date_get_immutable_ce(), &tmp);
-    if (!EG(exception) && Z_TYPE(tmp) == IS_OBJECT
-        && php_date_initialize(php_date_obj_from_obj(Z_OBJ(tmp)), buf, (size_t)n, "U.u", NULL, PHP_DATE_INIT_FORMAT)) {
-        ZVAL_COPY_VALUE(rv, &tmp);
-        return SUCCESS;
-    }
-    if (Z_TYPE(tmp) != IS_UNDEF) zval_ptr_dtor(&tmp);
-    if (!EG(exception)) {
-        zend_throw_exception(fu_ex_unsupported, "Could not build DateTimeImmutable from UUID timestamp", 0);
-    }
-    return FAILURE;
-}
+/* Build a UTC DateTimeImmutable by filling ext/date's timelib_time directly,
+   since timelib's constructors are not exported. The struct ends up as PHP
+   8.4's php_date_initialize_from_ts_long() leaves it: a +00:00 offset with no
+   abbreviation or tzinfo. ext/date frees it with efree(). */
+static void fu_make_datetime(zval *rv, int64_t secs, uint32_t micros) {
+    int64_t days = secs / 86400;
+    int32_t tod = (int32_t)(secs % 86400);
+    if (tod < 0) { tod += 86400; days--; }
+    /* Proleptic Gregorian date from a day count since 0000-03-01, in 400-year
+       eras of 146097 days. UUID timestamps span years 1582 to 10889, so the
+       count is positive and fits 32 bits. */
+    uint32_t n = (uint32_t)(days + 719468);
+    uint32_t era = n / 146097U;
+    uint32_t doe = n - era * 146097U;
+    uint32_t yoe = (doe - doe / 1460U + doe / 36524U - doe / 146096U) / 365U;
+    uint32_t doy = doe - (365U * yoe + yoe / 4U - yoe / 100U);
+    uint32_t mp = (5U * doy + 2U) / 153U; /* month, 0 = March */
+    uint32_t month = mp < 10U ? mp + 3U : mp - 9U;
 
-/* build a DateTimeImmutable (UTC) from whole seconds + microseconds, preserving
-   sub-second. 8.4+ uses ext/date's internal constructor (PHPAPI) directly when
-   the seconds fit zend_long; older versions and 32-bit overflow cases fall back
-   to parsing "U.u" through php_date_initialize(), as createFromFormat does. */
-static zend_result fu_make_datetime(zval *rv, int64_t secs, uint32_t micros) {
-#if PHP_VERSION_ID >= 80400
-    if (secs >= (int64_t) ZEND_LONG_MIN && secs <= (int64_t) ZEND_LONG_MAX) {
-        zval tmp;
-        ZVAL_UNDEF(&tmp);
-        php_date_instantiate(php_date_get_immutable_ce(), &tmp);
-        /* php_date_initialize_from_ts_long() returns void: timelib may still
-           saturate on extreme inputs (v1 spans 1582..5236), so verify the
-           built time round-trips and fall through to the throwing string
-           path otherwise. */
-        if (!EG(exception) && Z_TYPE(tmp) == IS_OBJECT) {
-            php_date_obj *dobj = php_date_obj_from_obj(Z_OBJ_P(&tmp));
-            php_date_initialize_from_ts_long(dobj, (zend_long)secs, (int)micros);
-            if (dobj->time && (int64_t)dobj->time->sse == secs
-                && (int64_t)dobj->time->us == (int64_t)micros) {
-                ZVAL_COPY_VALUE(rv, &tmp);
-                return SUCCESS;
-            }
-        }
-        if (Z_TYPE(tmp) != IS_UNDEF) zval_ptr_dtor(&tmp);
-    }
-#endif
-    return fu_make_datetime_from_string(rv, secs, micros);
+    php_date_instantiate(php_date_get_immutable_ce(), rv);
+    timelib_time *t = ecalloc(1, sizeof(*t));
+    t->y = (timelib_sll)(era * 400U + yoe + (month <= 2U));
+    t->m = month;
+    t->d = doy - (153U * mp + 2U) / 5U + 1U;
+    t->h = tod / 3600;
+    t->i = tod / 60 % 60;
+    t->s = tod % 60;
+    t->us = micros;
+    t->sse = secs;
+    t->sse_uptodate = 1;
+    t->tim_uptodate = 1;
+    t->is_localtime = 1;
+    t->zone_type = TIMELIB_ZONETYPE_OFFSET;
+    Z_PHPDATE_P(rv)->time = t;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2953,7 +2940,7 @@ PHP_METHOD(FastUuid_Uuid, getDateTime) {
         zend_throw_exception(fu_ex_unsupported, "UUID has no embedded timestamp", 0);
         RETURN_THROWS();
     }
-    if (fu_make_datetime(return_value, secs, micros) == FAILURE) RETURN_THROWS();
+    fu_make_datetime(return_value, secs, micros);
 }
 
 PHP_METHOD(FastUuid_Uuid, getTimestampMillis) {

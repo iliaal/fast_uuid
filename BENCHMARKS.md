@@ -106,9 +106,12 @@ as above; ramsey/uuid 4.9.2 for comparison.
 - `uuid_v7_at($unixMillis)` and `Uuid::uuid7($int)` take a unix-millisecond
   integer and build v7 with no DateTime object, matching plain `uuid_v7()` speed.
   `getTimestampMillis()` reads the timestamp as an int without constructing a
-  `DateTimeImmutable`, ~5x faster than `getDateTime()`. ramsey has no integer
-  equivalent for either. The integer paths require the Unix milliseconds to
-  fit a PHP `int`; use the DateTime APIs for current-era timestamps on 32-bit PHP.
+  `DateTimeImmutable`. ramsey has no integer equivalent for either. The integer
+  paths require the Unix milliseconds to fit a PHP `int`; use the DateTime APIs
+  for current-era timestamps on 32-bit PHP.
+- The table predates `getDateTime()` filling the `timelib_time` itself. On Linux
+  x86-64 (Intel Xeon @ 2.30GHz) that change took a v7 read from 381 ns to 40 ns on
+  PHP 8.3.6 and from 78 ns to 41 ns on PHP 8.4.29.
 
 ## Frameless calls (PHP 8.4+)
 
