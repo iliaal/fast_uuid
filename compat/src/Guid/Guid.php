@@ -124,7 +124,7 @@ final class Guid implements UuidInterface
     public function unserialize(string $data): void
     {
         // The factory codec would byte-swap the network-order serialized payload.
-        $factory = Uuid::getFactory();
+        $factory = Uuid::installedFactory();
         $core = \strlen($data) === 16
             ? \FastUuid\Uuid::fromBytes($data)
             : \FastUuid\Uuid::fromString($data);
