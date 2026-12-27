@@ -457,6 +457,9 @@ class UuidFactory implements UuidFactoryInterface
                     'v7 millisecond timestamp out of range (0 .. 281474976710655)'
                 );
             }
+            if (\PHP_INT_SIZE >= 8) {
+                return \pack('nN', $dateTime >> 32, $dateTime & 0xffffffff);
+            }
             return self::packV7Milliseconds(intdiv($dateTime, 1000), $dateTime % 1000);
         }
 
