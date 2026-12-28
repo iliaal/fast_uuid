@@ -2196,6 +2196,32 @@ static zend_string *fu_to_decimal(const unsigned char *b) {
 static int fu_from_decimal(const char *s, size_t len, unsigned char out[16]) {
     if (!len) return 0;
     if ((len > 1 && s[0] == '0') || len > 39) return 0;
+#if defined(__x86_64__) && defined(__SIZEOF_INT128__) && !defined(_MSC_VER)
+    /* Only a 39-digit value can exceed 128 bits; compare before the
+       multiply-adds, then use groups of up to 19 digits. */
+    if (len == 39 && memcmp(s, "340282366920938463463374607431768211455", 39) > 0) return 0;
+    unsigned __int128 value = 0;
+    size_t width = (len - 1) % 19 + 1;
+    for (size_t i = 0; i < len; width = 19) {
+        uint64_t group = 0;
+        size_t end = i + width;
+        if (width & 1) {
+            if (s[i] < '0' || s[i] > '9') return 0;
+            group = (unsigned)(s[i++] - '0');
+        }
+        for (; i < end; i += 2) {
+            unsigned tens = (unsigned char)s[i] - (unsigned)'0';
+            unsigned ones = (unsigned char)s[i + 1] - (unsigned)'0';
+            if (tens > 9 || ones > 9) return 0;
+            group = group * 100 + tens * 10 + ones;
+        }
+        value = value * FU_DEC_P19 + group;
+    }
+    uint64_t hi = __builtin_bswap64((uint64_t)(value >> 64));
+    uint64_t lo = __builtin_bswap64((uint64_t)value);
+    memcpy(out, &hi, sizeof(hi));
+    memcpy(out + sizeof(hi), &lo, sizeof(lo));
+#else
     uint32_t limbs[4] = {0};
     const uint32_t radix = 1000000000;
     /* Consume the short leading group first, then carry across 32-bit
@@ -2223,6 +2249,7 @@ static int fu_from_decimal(const char *s, size_t len, unsigned char out[16]) {
         p[2] = (unsigned char)(limb >> 8);
         p[3] = (unsigned char)limb;
     }
+#endif
     return 1;
 }
 
