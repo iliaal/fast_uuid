@@ -290,6 +290,9 @@ class UuidFactory implements UuidFactoryInterface
 
     public function fromString(string $uuid): UuidInterface
     {
+        if (static::class === self::class && $this->nonDefaultCodec === null) {
+            return Minter::wrapCore(\FastUuid\Uuid::fromString($uuid));
+        }
         return $this->getCodec()->decode($uuid);
     }
 
