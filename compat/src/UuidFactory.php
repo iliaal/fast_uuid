@@ -298,6 +298,9 @@ class UuidFactory implements UuidFactoryInterface
 
     public function fromBytes(string $bytes): UuidInterface
     {
+        if ($this->nonDefaultCodec === null && static::class === self::class) {
+            return Minter::wrapCore(\FastUuid\Uuid::fromBytes($bytes));
+        }
         return $this->getCodec()->decodeBytes($bytes);
     }
 

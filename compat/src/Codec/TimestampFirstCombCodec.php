@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FastUuid\Compat\Codec;
 
+use FastUuid\Compat\Internal\Minter;
 use FastUuid\Compat\Internal\WrapperClass;
 use FastUuid\Compat\UuidInterface;
 use FastUuid\Exception\InvalidArgumentException;
@@ -30,7 +31,10 @@ final class TimestampFirstCombCodec extends StringCodec
             throw new InvalidArgumentException('Expected 16 bytes');
         }
 
-        return $this->uuidFromBytes(\substr($bytes, 10, 6) . \substr($bytes, 6, 4) . \substr($bytes, 0, 6));
+        return Minter::wrapCore(
+            \FastUuid\Uuid::fromBytes(\substr($bytes, 10, 6) . \substr($bytes, 6, 4) . \substr($bytes, 0, 6)),
+            $this,
+        );
     }
 
     public function encode(UuidInterface $uuid): string
