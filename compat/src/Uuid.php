@@ -53,8 +53,9 @@ final class Uuid
 
     public const VALID_PATTERN = '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$';
 
-    // Default calls bypass factory instantiation while self::$factory is null;
-    // getFactory() still lazily initializes a default UuidFactory on demand.
+    // Default calls bypass factory instantiation while self::$factory is null.
+    // Only getFactory() and setFactory() fill it: once it is set, the methods
+    // below that generate, import or validate go through the factory.
     private static ?UuidFactoryInterface $factory = null;
 
     public static function getFactory(): UuidFactoryInterface
@@ -65,6 +66,17 @@ final class Uuid
     public static function setFactory(UuidFactoryInterface $factory): void
     {
         self::$factory = $factory;
+    }
+
+    /**
+     * The factory in use, or null while the defaults apply. Unlike getFactory(),
+     * it creates nothing, so default calls stay on the direct path.
+     *
+     * @internal
+     */
+    public static function installedFactory(): ?UuidFactoryInterface
+    {
+        return self::$factory;
     }
 
     public static function uuid1(int|string|Hexadecimal|null $node = null, ?int $clockSeq = null): UuidInterface
@@ -81,7 +93,15 @@ final class Uuid
         int|string|Hexadecimal|null $node = null,
         ?int $clockSeq = null,
     ): UuidInterface {
-        return self::getFactory()->uuid2($localDomain, $localIdentifier, $node, $clockSeq);
+        if (self::$factory === null) {
+            return Internal\Minter::mintV2(
+                $localDomain,
+                $localIdentifier instanceof IntegerObject ? $localIdentifier->toString() : $localIdentifier,
+                $node instanceof Hexadecimal ? $node->toString() : $node,
+                $clockSeq,
+            );
+        }
+        return self::$factory->uuid2($localDomain, $localIdentifier, $node, $clockSeq);
     }
 
     public static function uuid3(UuidInterface|string $ns, string $name): UuidInterface
@@ -179,12 +199,17 @@ final class Uuid
 
     public static function fromInteger(string $integer): UuidInterface
     {
-        return self::getFactory()->fromInteger($integer);
+        return self::$factory === null
+            ? Internal\Minter::wrapCore(\FastUuid\Uuid::fromInteger($integer))
+            : self::$factory->fromInteger($integer);
     }
 
     public static function fromHexadecimal(Hexadecimal|string $hex): UuidInterface
     {
-        $factory = self::$factory ??= new UuidFactory();
+        $factory = self::$factory;
+        if ($factory === null) {
+            return Internal\Minter::wrapCore(\FastUuid\Uuid::fromHexadecimal($hex));
+        }
         if ($factory instanceof UuidFactory || \method_exists($factory, 'fromHexadecimal')) {
             return $factory->fromHexadecimal($hex);
         }
@@ -196,7 +221,14 @@ final class Uuid
         int|string|Hexadecimal|null $node = null,
         ?int $clockSeq = null,
     ): UuidInterface {
-        return self::getFactory()->fromDateTime($dateTime, $node, $clockSeq);
+        if (self::$factory === null) {
+            return Internal\Minter::mintFromDateTime(
+                $dateTime,
+                $node instanceof Hexadecimal ? $node->toString() : $node,
+                $clockSeq,
+            );
+        }
+        return self::$factory->fromDateTime($dateTime, $node, $clockSeq);
     }
 
     /**

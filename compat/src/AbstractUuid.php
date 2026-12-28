@@ -173,7 +173,10 @@ abstract class AbstractUuid extends WrapperState implements UuidInterface
         $core = \strlen($data) === 16
             ? \FastUuid\Uuid::fromBytes($data)
             : \FastUuid\Uuid::fromString($data);
-        $this->assertCoreMatches($core);
+        // Same shortcut as the constructor.
+        if ((WrapperClass::CLASS_VERSIONS[static::class] ?? -1) !== $core->getVersion()) {
+            $this->assertCoreMatches($core);
+        }
         // Resolve the overridable factory codec before committing either field.
         $codec = self::factoryCodec();
         $this->core = $core;
@@ -192,7 +195,7 @@ abstract class AbstractUuid extends WrapperState implements UuidInterface
 
     private static function factoryCodec(): ?CodecInterface
     {
-        $factory = Uuid::getFactory();
+        $factory = Uuid::installedFactory();
         if (!$factory instanceof UuidFactory) {
             return null;
         }

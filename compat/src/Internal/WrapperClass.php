@@ -37,8 +37,9 @@ final class WrapperClass
     ];
 
     /**
-     * Inverse of VERSION_CLASSES, keyed by class name for the constructor's
-     * fast path and Minter::wrapCore()'s prototype keys.
+     * Inverse of VERSION_CLASSES, keyed by class name for the fast paths of
+     * AbstractUuid's constructor and unserialize(), and for
+     * Minter::wrapCore()'s prototype keys.
      *
      * @var array<class-string<\FastUuid\Compat\AbstractUuid>, int>
      */
