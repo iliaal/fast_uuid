@@ -22,10 +22,10 @@ final class GuidStringCodec extends StringCodec
     /** Mixed-endian field reorder; its own inverse. Shared with Guid::getBytes. */
     public static function swap(string $b): string
     {
-        return $b[3] . $b[2] . $b[1] . $b[0]
-            . $b[5] . $b[4]
-            . $b[7] . $b[6]
-            . \substr($b, 8);
+        $rest = \substr($b, 8);
+
+        // Interpolation allocates the result once; `.` would copy it per operand.
+        return "{$b[3]}{$b[2]}{$b[1]}{$b[0]}{$b[5]}{$b[4]}{$b[7]}{$b[6]}{$rest}";
     }
 
     public function encodeBinary(UuidInterface $uuid): string

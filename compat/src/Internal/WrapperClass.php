@@ -16,7 +16,7 @@ use FastUuid\Compat\Rfc4122\UuidV7;
 use FastUuid\Compat\Rfc4122\UuidV8;
 use FastUuid\Compat\UuidInterface;
 
-final class WrapperClass
+final class WrapperClass extends WrapperState
 {
     /** @var array<class-string, true> */
     private static array $coreAccessors = [];
@@ -158,7 +158,9 @@ final class WrapperClass
 
     public static function coreBytes(UuidInterface $uuid): string
     {
-        return self::coreFrom($uuid)->getBytes();
+        return isset(self::FINAL_WRAPPERS[$uuid::class])
+            ? $uuid->core->getBytes()
+            : self::coreFrom($uuid)->getBytes();
     }
 
     /** Resolve a UUID's network-order core without treating an incompatible
@@ -168,7 +170,10 @@ final class WrapperClass
         // Known final wrappers need no contract check. An open AbstractUuid
         // subclass may narrow getCore() to `never` or otherwise, and must be
         // judged as any foreign class.
-        if ($uuid instanceof Guid || isset(self::FINAL_WRAPPERS[$uuid::class])) {
+        if (isset(self::FINAL_WRAPPERS[$uuid::class])) {
+            return $uuid->core;
+        }
+        if ($uuid instanceof Guid) {
             return $uuid->getCore();
         }
         if (!\method_exists($uuid, 'getCore')) {
