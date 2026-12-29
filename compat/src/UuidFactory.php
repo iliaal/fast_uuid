@@ -470,6 +470,26 @@ class UuidFactory implements UuidFactoryInterface
         $dateTime ??= new \DateTimeImmutable();
         $dateClass = \get_class($dateTime);
         $exactBuiltIn = $dateClass === \DateTime::class || $dateClass === \DateTimeImmutable::class;
+        if ($exactBuiltIn && \PHP_INT_SIZE >= 8) {
+            // Built-in format() returns decimal epoch seconds followed by
+            // exactly three millisecond digits. Subclasses retain their
+            // independently checked getTimestamp()/format('u') contract.
+            $text = $dateTime->format('Uv');
+            if ($text[0] === '-') {
+                throw new \FastUuid\Exception\InvalidArgumentException(
+                    'uuid7 does not support dates before 1970-01-01'
+                );
+            }
+            // An integer cast of a positive out-of-range decimal saturates
+            // to PHP_INT_MAX, which also exceeds the UUIDv7 limit.
+            $ms = (int) $text;
+            if ($ms > 0xffffffffffff) {
+                throw new \FastUuid\Exception\InvalidArgumentException(
+                    'uuid7 timestamp out of range (max ~year 10889)'
+                );
+            }
+            return \pack('nN', $ms >> 32, $ms & 0xffffffff);
+        }
         if ($exactBuiltIn) {
             $seconds = $dateTime->format('U');
             if (!\is_string($seconds) || !\preg_match('/\A-?[0-9]+\z/', $seconds)) {
