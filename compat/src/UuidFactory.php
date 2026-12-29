@@ -260,9 +260,8 @@ class UuidFactory implements UuidFactoryInterface
         if (!$this->customRandomGenerator) {
             return Minter::mintV7($dateTime, $this->nonDefaultCodec);
         }
-        // Replacing a core-generated UUID's random bits would consume a monotonic
+        // Replacing a core-generated UUID's random bits would consume monotonic state.
         $timestamp = self::v7TimestampBytes($dateTime);
-        $bytes = $timestamp . "\0\0\0\0\0\0\0\0\0\0";
         $rnd = $this->getRandomGenerator()->generate(10);
         if (\strlen($rnd) !== 10) {
             throw new \FastUuid\Exception\InvalidArgumentException(
@@ -270,12 +269,11 @@ class UuidFactory implements UuidFactoryInterface
             );
         }
         $randA = ((\ord($rnd[0]) << 4) | (\ord($rnd[1]) >> 4)) & 0x0fff;
-        $bytes[6] = \chr(0x70 | (($randA >> 8) & 0x0f));
-        $bytes[7] = \chr($randA & 0xff);
-        $bytes[8] = \chr(0x80 | (\ord($rnd[2]) & 0x3f));
-        for ($i = 0; $i < 7; $i++) {
-            $bytes[9 + $i] = $rnd[3 + $i];
-        }
+        // Mutate only the local string; PHP separates shared provider buffers.
+        $rnd[0] = \chr(0x70 | ($randA >> 8));
+        $rnd[1] = \chr($randA & 0xff);
+        $rnd[2] = \chr(0x80 | (\ord($rnd[2]) & 0x3f));
+        $bytes = $timestamp . $rnd;
         return new UuidV7(
             \FastUuid\Uuid::fromBytes($bytes),
             $this->nonDefaultCodec,

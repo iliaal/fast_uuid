@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Performance
+
+- Compat UUIDv7 generation with a custom random provider stamps the three version/variant/random-prefix bytes in a local copy-on-write string and prepends the validated timestamp, avoiding a seven-byte PHP loop. Generating and formatting 65,536 shipment-style UUIDs through the configured facade with explicit integer milliseconds and a buffered random-byte provider took 52.15 ms instead of 61.06 ms (14.6% less CPU time, medians of seven alternating process pairs, PHP 8.4.28, AMD EPYC 9V74 Linux x86-64). Supplied random bytes, provider-owned buffers, UUID values for identical inputs and the default-generator path are unchanged.
+
 ## [0.11.0] - 2026-12-28
 
 ### Added
