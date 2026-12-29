@@ -65,6 +65,33 @@ var_dump($ok);
 var_dump(count($provider->calls) === count($dates) * 256 * 3
     && array_unique($provider->calls) === [10]);
 
+// A provider can return a retained or interned string. Stamping the local
+// value must not mutate that buffer or any earlier UUID. Exhaust the first
+// two bytes, including the discarded low nibble, and exercise both public
+// entry points with all possible third bytes and nonuniform tails.
+$factory->setCodec(new StringCodec());
+$ok = true;
+$previous = null;
+for ($i = 0; $i < 65536; $i++) {
+    $third = ($i ^ ($i >> 8)) & 255;
+    $original = pack('nC', $i, $third) . "\x00\xff\x80\x7f" . pack('nC', $i ^ 65535, $third ^ 255);
+    $provider->bytes = $original;
+    $expected = "\0\0\0\0\0\0"
+        . pack('nC', 0x7000 | ($i >> 4), 0x80 | ($third & 63))
+        . substr($original, 3);
+    $u = ($i & 1) ? Uuid::uuid7(0) : $factory->uuid7(0);
+    $ok = $ok && $u->getBytes() === $expected && $provider->bytes === $original
+        && ($previous === null || $previous->getBytes() === $previousBytes);
+    $previous = $u;
+    $previousBytes = $expected;
+}
+$provider->bytes = "\xff\x00\xff\x12\x34\x56\x78\x9a\xbc\xde";
+$first = $factory->uuid7(0);
+$second = Uuid::uuid7(0);
+$ok = $ok && $first->getBytes() === $second->getBytes()
+    && $provider->bytes === "\xff\x00\xff\x12\x34\x56\x78\x9a\xbc\xde";
+var_dump($ok);
+
 foreach ([0, 9, 11] as $length) {
     $provider->bytes = str_repeat("\x00", $length);
     try {
@@ -85,6 +112,7 @@ foreach ([-1, new DateTimeImmutable('@281474976710.656000')] as $date) {
 }
 ?>
 --EXPECT--
+bool(true)
 bool(true)
 bool(true)
 bool(true)
