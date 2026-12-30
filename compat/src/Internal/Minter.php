@@ -20,21 +20,14 @@ use FastUuid\Compat\UuidInterface;
 /**
  * Builds compat wrappers by cloning a cached constructor-less prototype per
  * class and attaching the core. Kept off AbstractUuid so a user subclass may
- * declare statics with these names and any signature. Extending WrapperState
- * gives it write access to the wrapper's protected fields; it is never
- * instantiated.
+ * declare statics with these names and any signature. Extending WrapperState,
+ * through PrototypeCache, gives it write access to the wrapper's protected
+ * fields; it is never instantiated.
  *
  * @internal
  */
-final class Minter extends WrapperState
+final class Minter extends PrototypeCache
 {
-    /**
-     * Keyed by version for UuidV1 to UuidV8, by class name for the rest.
-     *
-     * @var array<int|string, AbstractUuid>
-     */
-    private static array $prototypes = [];
-
     private function __construct()
     {
     }
@@ -65,6 +58,17 @@ final class Minter extends WrapperState
             $obj->codec = $codec;
         }
         return $obj;
+    }
+
+    /**
+     * wrapCore() with the default codec, for a core whose version has no cached
+     * prototype under its number: the first of its version, nil, max or
+     * nonstandard.
+     */
+    public static function wrapUncached(\FastUuid\Uuid $core): UuidInterface
+    {
+        $class = WrapperClass::for($core);
+        return self::cloneWrapper(WrapperClass::CLASS_VERSIONS[$class] ?? $class, $class, $core, null);
     }
 
     public static function mintV4(?CodecInterface $codec = null): UuidV4
