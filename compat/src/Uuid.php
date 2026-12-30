@@ -13,7 +13,7 @@ use FastUuid\Exception\UnsupportedOperationException;
  * UuidFactory; constants mirror the C core's RFC 9562 values so existing
  * `Ramsey\Uuid\Uuid::NAMESPACE_DNS`-style call sites port with a `use` swap.
  */
-final class Uuid
+final class Uuid extends Internal\PrototypeCache
 {
     public const NIL  = '00000000-0000-0000-0000-000000000000';
     public const MAX  = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
@@ -183,32 +183,66 @@ final class Uuid
         throw new UnsupportedOperationException('The provided factory does not support the uuid8() method');
     }
 
+    // fromString(), fromBytes(), fromInteger() and fromHexadecimal() repeat the
+    // clone from Minter::wrapCore(), since that call is what they save. Key 0
+    // (nil, max, non-RFC variant) is never set.
     public static function fromString(string $uuid): UuidInterface
     {
-        return self::$factory === null
-            ? Internal\Minter::wrapCore(\FastUuid\Uuid::fromString($uuid))
-            : self::$factory->fromString($uuid);
+        if (self::$factory !== null) {
+            return self::$factory->fromString($uuid);
+        }
+        $core = \FastUuid\Uuid::fromString($uuid);
+        $proto = self::$prototypes[$core->getVersion() ?? 0] ?? null;
+        if ($proto === null) {
+            return Internal\Minter::wrapUncached($core);
+        }
+        $obj = clone $proto;
+        $obj->core = $core;
+        return $obj;
     }
 
     public static function fromBytes(string $bytes): UuidInterface
     {
-        return self::$factory === null
-            ? Internal\Minter::wrapCore(\FastUuid\Uuid::fromBytes($bytes))
-            : self::$factory->fromBytes($bytes);
+        if (self::$factory !== null) {
+            return self::$factory->fromBytes($bytes);
+        }
+        $core = \FastUuid\Uuid::fromBytes($bytes);
+        $proto = self::$prototypes[$core->getVersion() ?? 0] ?? null;
+        if ($proto === null) {
+            return Internal\Minter::wrapUncached($core);
+        }
+        $obj = clone $proto;
+        $obj->core = $core;
+        return $obj;
     }
 
     public static function fromInteger(string $integer): UuidInterface
     {
-        return self::$factory === null
-            ? Internal\Minter::wrapCore(\FastUuid\Uuid::fromInteger($integer))
-            : self::$factory->fromInteger($integer);
+        if (self::$factory !== null) {
+            return self::$factory->fromInteger($integer);
+        }
+        $core = \FastUuid\Uuid::fromInteger($integer);
+        $proto = self::$prototypes[$core->getVersion() ?? 0] ?? null;
+        if ($proto === null) {
+            return Internal\Minter::wrapUncached($core);
+        }
+        $obj = clone $proto;
+        $obj->core = $core;
+        return $obj;
     }
 
     public static function fromHexadecimal(Hexadecimal|string $hex): UuidInterface
     {
         $factory = self::$factory;
         if ($factory === null) {
-            return Internal\Minter::wrapCore(\FastUuid\Uuid::fromHexadecimal($hex));
+            $core = \FastUuid\Uuid::fromHexadecimal($hex);
+            $proto = self::$prototypes[$core->getVersion() ?? 0] ?? null;
+            if ($proto === null) {
+                return Internal\Minter::wrapUncached($core);
+            }
+            $obj = clone $proto;
+            $obj->core = $core;
+            return $obj;
         }
         if ($factory instanceof UuidFactory || \method_exists($factory, 'fromHexadecimal')) {
             return $factory->fromHexadecimal($hex);
