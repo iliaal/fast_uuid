@@ -166,7 +166,8 @@ final class Uuid extends Internal\PrototypeCache
         if (self::$factory === null) {
             return Internal\Minter::mintV7($dateTime);
         }
-        if (self::$factory instanceof UuidFactory || \method_exists(self::$factory, 'uuid7')) {
+        if (self::$factory instanceof UuidFactory
+            || (\method_exists(self::$factory, 'uuid7') && \is_callable([self::$factory, 'uuid7']))) {
             return self::$factory->uuid7($dateTime);
         }
         throw new UnsupportedOperationException('The provided factory does not support the uuid7() method');
@@ -177,7 +178,8 @@ final class Uuid extends Internal\PrototypeCache
         if (self::$factory === null) {
             return Internal\Minter::mintV8($bytes);
         }
-        if (\method_exists(self::$factory, 'uuid8')) {
+        if (self::$factory instanceof UuidFactory
+            || (\method_exists(self::$factory, 'uuid8') && \is_callable([self::$factory, 'uuid8']))) {
             return self::$factory->uuid8($bytes);
         }
         throw new UnsupportedOperationException('The provided factory does not support the uuid8() method');
@@ -244,7 +246,8 @@ final class Uuid extends Internal\PrototypeCache
             $obj->core = $core;
             return $obj;
         }
-        if ($factory instanceof UuidFactory || \method_exists($factory, 'fromHexadecimal')) {
+        if ($factory instanceof UuidFactory
+            || (\method_exists($factory, 'fromHexadecimal') && \is_callable([$factory, 'fromHexadecimal']))) {
             return $factory->fromHexadecimal($hex);
         }
         throw new UnsupportedOperationException('The provided factory does not support the fromHexadecimal() method');
