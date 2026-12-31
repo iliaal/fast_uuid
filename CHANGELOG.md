@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Compat facade methods `uuid7()`, `uuid8()` and `fromHexadecimal()` now throw the existing unsupported-operation exception when a replacement factory declares an inaccessible optional method without a callable magic fallback, instead of a PHP visibility error. Callable factory methods and magic dispatch remain unchanged.
+
 ### Performance
 
 - Compat `Uuid::fromString()`, `fromBytes()`, `fromInteger()` and `fromHexadecimal()` clone the cached wrapper of a version 1 to 8 UUID in place when no factory is installed. Importing 1,000 UUIDv7 values took 133 ns instead of 154 ns per call with `fromString()`, 123 ns instead of 148 ns with `fromBytes()`, 136 ns instead of 162 ns with `fromInteger()` and 129 ns instead of 153 ns with `fromHexadecimal()` (median of 15 processes, PHP 8.3.6 with OPcache, Linux x86-64 Intel Xeon @ 2.30GHz). Imports through an installed factory, and returned values, are unchanged.
