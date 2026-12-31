@@ -1,0 +1,53 @@
+name: macOS
+
+# GitHub's Mac runners are few and slow to start, so these jobs run weekly and
+# before a release (start them by hand), not on pull requests.
+on:
+  schedule:
+    - cron: '50 6 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-canary:
+    # release-linux.yml builds prebuilt binaries on macos-15; without this job
+    # the clang/BSD-libc lane is first compiled by the release event itself,
+    # after the tag is already public.
+    name: "PHP ${{ matrix.php }} (macOS arm64 canary)"
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5', '8.6']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build PHP from pinned source
+        uses: ./.github/actions/setup-php-macos
+        with:
+          php-version: ${{ matrix.php }}
+      - name: Select built PHP
+        run: echo "$RUNNER_TEMP/fastuuid-php/bin" >> "$GITHUB_PATH"
+      - name: Build and test
+        run: |
+          phpize
+          ./configure --enable-fast-uuid
+          make -j"$(getconf _NPROCESSORS_ONLN)"
+          php -d extension="$PWD/modules/fast_uuid.so" --ri fast_uuid \
+            | grep -F 'AArch64 NEON'
+          make test TESTS="tests" TEST_PHP_ARGS="-q" NO_INTERACTION=1 REPORT_EXIT_STATUS=1
+      - name: Dump diffs on failure
+        if: failure()
+        run: |
+          for f in tests/*.diff tests/*.out tests/*.log; do
+            [ -e "$f" ] || continue
+            echo "===== $f ====="; cat "$f"
+          done
