@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Native UUID comparison and name-based factories now accept UUIDs returned
+  by reference from a compatible `getCore()` accessor, with the same priority
+  over string conversion as ordinary returns. `uuid7()` and `fromDateTime()`
+  also accept reference returns from DateTime subclass timestamp and microsecond
+  methods; invalid values and thrown exceptions retain their existing checks.
+
 - Compat facade methods `uuid7()`, `uuid8()` and `fromHexadecimal()` now throw the existing unsupported-operation exception when a replacement factory declares an inaccessible optional method without a callable magic fallback, instead of a PHP visibility error. Callable factory methods and magic dispatch remain unchanged.
 
 ### Performance
