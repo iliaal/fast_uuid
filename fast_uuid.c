@@ -3381,6 +3381,9 @@ static zend_result fu_gen_v4_batch_n(zval *arr, uint32_t n, int as_bytes) {
     uint32_t done = 0;
     zend_result rc = SUCCESS;
     zend_hash_real_init_packed(Z_ARRVAL_P(arr));
+#ifdef ZEND_HAS_OOM
+    if (ZEND_HAS_OOM()) return FAILURE;
+#endif
     ZEND_ASSERT(Z_ARRVAL_P(arr)->nTableSize >= n);
     /* arr was sized for n slots, so the fill never needs to grow. A CSPRNG
        failure breaks out and still runs FILL_END, so the array the caller
@@ -3408,6 +3411,12 @@ static zend_result fu_gen_v4_batch_n(zval *arr, uint32_t n, int as_bytes) {
                     ZSTR_VAL(s)[16] = '\0';
                     ZEND_HASH_FILL_SET_STR(s);
                     ZEND_HASH_FILL_NEXT();
+#ifdef ZEND_HAS_OOM
+                    if (ZEND_HAS_OOM()) {
+                        rc = FAILURE;
+                        goto v4_batch_done;
+                    }
+#endif
                 }
             } else {
                 for (uint32_t i = 0; i < take; i++) {
@@ -3416,10 +3425,19 @@ static zend_result fu_gen_v4_batch_n(zval *arr, uint32_t n, int as_bytes) {
                     ZSTR_VAL(s)[36] = '\0';
                     ZEND_HASH_FILL_SET_STR(s);
                     ZEND_HASH_FILL_NEXT();
+#ifdef ZEND_HAS_OOM
+                    if (ZEND_HAS_OOM()) {
+                        rc = FAILURE;
+                        goto v4_batch_done;
+                    }
+#endif
                 }
             }
             done += take;
         }
+#ifdef ZEND_HAS_OOM
+v4_batch_done: ;
+#endif
     } ZEND_HASH_FILL_END();
     return rc;
 }
@@ -3431,6 +3449,9 @@ static zend_always_inline void fu_fn_batch(zval *return_value, zend_long count,
     uint32_t n;
     if (fu_batch_count_arg(count, &n) == FAILURE) return;
     array_init_size(return_value, n);
+#ifdef ZEND_HAS_OOM
+    if (ZEND_HAS_OOM()) return;
+#endif
     gen(return_value, n, as_bytes);
 }
 
@@ -3461,6 +3482,9 @@ static zend_result fu_gen_v7_batch_n(zval *arr, uint32_t n, int as_bytes) {
 
     zend_result rc = SUCCESS;
     zend_hash_real_init_packed(Z_ARRVAL_P(arr));
+#ifdef ZEND_HAS_OOM
+    if (ZEND_HAS_OOM()) return FAILURE;
+#endif
     ZEND_ASSERT(Z_ARRVAL_P(arr)->nTableSize >= n);
     ZEND_HASH_FILL_PACKED(Z_ARRVAL_P(arr)) {
         if (as_bytes) {
@@ -3472,6 +3496,12 @@ static zend_result fu_gen_v7_batch_n(zval *arr, uint32_t n, int as_bytes) {
                 ZSTR_VAL(s)[16] = '\0';
                 ZEND_HASH_FILL_SET_STR(s);
                 ZEND_HASH_FILL_NEXT();
+#ifdef ZEND_HAS_OOM
+                if (ZEND_HAS_OOM()) {
+                    rc = FAILURE;
+                    goto v7_batch_done;
+                }
+#endif
             }
             uint32_t rem = n - 1;
             while (rem > 0) {
@@ -3509,6 +3539,13 @@ static zend_result fu_gen_v7_batch_n(zval *arr, uint32_t n, int as_bytes) {
                     ZSTR_VAL(s)[16] = '\0';
                     ZEND_HASH_FILL_SET_STR(s);
                     ZEND_HASH_FILL_NEXT();
+#ifdef ZEND_HAS_OOM
+                    if (ZEND_HAS_OOM()) {
+                        FAST_UUID_G(rpos) = (size_t)(rp - FAST_UUID_G(rbuf));
+                        rc = FAILURE;
+                        goto v7_batch_done;
+                    }
+#endif
                 }
                 FAST_UUID_G(rpos) = (size_t)(rp - FAST_UUID_G(rbuf));
                 rem -= take;
@@ -3525,6 +3562,12 @@ static zend_result fu_gen_v7_batch_n(zval *arr, uint32_t n, int as_bytes) {
                 ZSTR_VAL(s)[36] = '\0';
                 ZEND_HASH_FILL_SET_STR(s);
                 ZEND_HASH_FILL_NEXT();
+#ifdef ZEND_HAS_OOM
+                if (ZEND_HAS_OOM()) {
+                    rc = FAILURE;
+                    goto v7_batch_done;
+                }
+#endif
             }
             uint32_t rem = n - 1;
             while (rem > 0) {
@@ -3563,6 +3606,13 @@ static zend_result fu_gen_v7_batch_n(zval *arr, uint32_t n, int as_bytes) {
                     ZSTR_VAL(s)[36] = '\0';
                     ZEND_HASH_FILL_SET_STR(s);
                     ZEND_HASH_FILL_NEXT();
+#ifdef ZEND_HAS_OOM
+                    if (ZEND_HAS_OOM()) {
+                        FAST_UUID_G(rpos) = (size_t)(rp - FAST_UUID_G(rbuf));
+                        rc = FAILURE;
+                        goto v7_batch_done;
+                    }
+#endif
                 }
                 FAST_UUID_G(rpos) = (size_t)(rp - FAST_UUID_G(rbuf));
                 rem -= take;
