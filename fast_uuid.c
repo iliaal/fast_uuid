@@ -2355,9 +2355,12 @@ static int fu_resolve_uuid(zval *z, unsigned char ns[16]) {
             zval ret;
             ZVAL_UNDEF(&ret);
             zend_call_known_instance_method(fn, Z_OBJ_P(z), &ret, 0, NULL);
+            /* Inspect the referenced value but release the owned return zval. */
+            zval *value = &ret;
+            ZVAL_DEREF(value);
             if (!EG(exception)
-                && Z_TYPE(ret) == IS_OBJECT && Z_OBJCE(ret) == fast_uuid_ce) {
-                memcpy(ns, fu_from_zobj(Z_OBJ(ret))->b, 16);
+                && Z_TYPE_P(value) == IS_OBJECT && Z_OBJCE_P(value) == fast_uuid_ce) {
+                memcpy(ns, fu_from_zobj(Z_OBJ_P(value))->b, 16);
                 zval_ptr_dtor(&ret);
                 return 1;
             }
@@ -2516,12 +2519,15 @@ static zend_result fu_dt_secs_micros(zend_object *dtobj, int64_t *secs, uint32_t
         zval_ptr_dtor(&ret);
         return FAILURE;
     }
-    if (Z_TYPE(ret) != IS_LONG) {
+    zval *value = &ret;
+    ZVAL_DEREF(value);
+    if (Z_TYPE_P(value) != IS_LONG) {
         zval_ptr_dtor(&ret);
         zend_throw_exception(fu_ex_invalid_arg, "DateTime getTimestamp() must return an int", 0);
         return FAILURE;
     }
-    *secs = (int64_t)Z_LVAL(ret);
+    *secs = (int64_t)Z_LVAL_P(value);
+    zval_ptr_dtor(&ret);
     ZVAL_CHAR(&afmt, 'u');
     ZVAL_UNDEF(&ret);
     zend_call_known_instance_method_with_1_params(fu_date_method(dtobj, ZEND_STRL("format")), dtobj, &ret, &afmt);
@@ -2531,12 +2537,14 @@ static zend_result fu_dt_secs_micros(zend_object *dtobj, int64_t *secs, uint32_t
     }
     /* Subclasses can override format("u"); require six digits to prevent
        coercion or carry into the seconds field. */
-    if (Z_TYPE(ret) != IS_STRING || Z_STRLEN(ret) != 6) {
+    value = &ret;
+    ZVAL_DEREF(value);
+    if (Z_TYPE_P(value) != IS_STRING || Z_STRLEN_P(value) != 6) {
         zval_ptr_dtor(&ret);
         zend_throw_exception(fu_ex_invalid_arg, "DateTime format(\"u\") must return six decimal digits", 0);
         return FAILURE;
     }
-    const char *mv = Z_STRVAL(ret);
+    const char *mv = Z_STRVAL_P(value);
     uint32_t m = 0;
     for (int i = 0; i < 6; i++) {
         if (mv[i] < '0' || mv[i] > '9') {
