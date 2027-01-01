@@ -2527,6 +2527,7 @@ static zend_result fu_dt_secs_micros(zend_object *dtobj, int64_t *secs, uint32_t
         return FAILURE;
     }
     *secs = (int64_t)Z_LVAL_P(value);
+    zval_ptr_dtor(&ret);
     ZVAL_CHAR(&afmt, 'u');
     ZVAL_UNDEF(&ret);
     zend_call_known_instance_method_with_1_params(fu_date_method(dtobj, ZEND_STRL("format")), dtobj, &ret, &afmt);
