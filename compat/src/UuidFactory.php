@@ -246,12 +246,13 @@ class UuidFactory implements UuidFactoryInterface
             // ramsey parity: v6 is built from the time generator's v1 bytes
             // with the timestamp reordered most-significant-first.
             $b = self::applyVersionAndVariant($this->getTimeGenerator()->generate($node, $clockSeq), 1);
-            $v1 = new UuidV1(
-                \FastUuid\Uuid::fromBytes($b),
-                $this->nonDefaultCodec,
-                ConstructionToken::Trusted,
-            );
-            return UuidV6::fromUuidV1($v1);
+            $codec = $this->nonDefaultCodec;
+            // Same nibble order as UuidV6::fromUuidV1(), but the provider
+            // already gave us bytes, so no intermediate UUIDv1 is needed.
+            $hex = \bin2hex($b);
+            $v6hex = \substr($hex, 13, 3) . \substr($hex, 8, 4) . \substr($hex, 0, 5)
+                . '6' . \substr($hex, 5, 3) . \substr($hex, 16);
+            return new UuidV6(\FastUuid\Uuid::fromHexadecimal($v6hex), $codec);
         }
         return Minter::mintV6($node, $clockSeq, $this->nonDefaultCodec);
     }
