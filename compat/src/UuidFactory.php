@@ -159,10 +159,11 @@ class UuidFactory implements UuidFactoryInterface
         $node = $this->resolveNode($node);
         if ($this->customTimeGenerator) {
             $this->assertTimeArguments($node, $clockSeq);
+            // Reject invalid identifiers before consuming the time generator's state.
+            $idBe = self::dceLocalIdBytes($localDomain, $localIdentifier);
             // Time generator supplies a v1-shaped layout; stamp version 2 and
             // overwrite time_low / clock_seq_low with DCE local id / domain.
             $b = self::applyVersionAndVariant($this->getTimeGenerator()->generate($node, $clockSeq), 2);
-            $idBe = self::dceLocalIdBytes($localDomain, $localIdentifier);
             $b[0] = $idBe[0];
             $b[1] = $idBe[1];
             $b[2] = $idBe[2];

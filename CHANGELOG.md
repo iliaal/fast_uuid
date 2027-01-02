@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Compat `uuid2()` validates the DCE local identifier before invoking a custom time generator, so rejected identifiers cannot consume generator state or be masked by a generator failure.
 - Native UUID comparison and name-based factories now accept UUIDs returned
   by reference from a compatible `getCore()` accessor, with the same priority
   over string conversion as ordinary returns. `uuid7()` and `fromDateTime()`
